@@ -2,6 +2,7 @@ import { useState, Fragment } from 'react';
 import { api, McpServerInfo } from '../lib/api';
 import { errMsg } from '../lib/utils';
 import { List, ListRow } from '../components/List';
+import { PageTitle } from '../components/Layout';
 import { useResource } from '../hooks/useResource';
 import { RefreshButton } from '../components/RefreshButton';
 import { Alert } from '../components/Alert';
@@ -96,7 +97,7 @@ export function Mcp() {
   return (
     <div>
       <div className="header">
-        <h1>MCP Servers</h1>
+        <PageTitle>MCP Servers</PageTitle>
         <p>External tool servers connected via Model Context Protocol</p>
       </div>
 

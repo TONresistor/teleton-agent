@@ -4,6 +4,7 @@ import { formatDate, errMsg } from '../lib/utils';
 import { useResource } from '../hooks/useResource';
 import { toast } from '../lib/toast';
 import { useConfirm } from '../components/ConfirmDialog';
+import { PageTitle } from '../components/Layout';
 import { List, ListRow } from '../components/List';
 import { Menu } from '../components/Menu';
 import { Alert } from '../components/Alert';
@@ -215,7 +216,7 @@ export function Workspace() {
   return (
     <div>
       <div className="header">
-        <h1>Workspace</h1>
+        <PageTitle>Workspace</PageTitle>
         <p>{info ? `${info.totalFiles} files · ${formatSize(info.totalSize)}` : 'Agent workspace files'}</p>
       </div>
 

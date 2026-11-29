@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api, ConversationChat, ConversationMessage } from '../lib/api';
 import { formatDate, errMsg } from '../lib/utils';
 import { SearchBar } from '../components/SearchBar';
+import { PageTitle } from '../components/Layout';
 import { Markdown } from '../components/Markdown';
 import { ListRow } from '../components/List';
 import { useResource } from '../hooks/useResource';
@@ -56,7 +57,7 @@ export function Conversations() {
   return (
     <div>
       <div className="header">
-        <h1>Chats</h1>
+        <PageTitle>Chats</PageTitle>
         <p>{allChats.length} {allChats.length === 1 ? 'conversation' : 'conversations'}</p>
       </div>
 

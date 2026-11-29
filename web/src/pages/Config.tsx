@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 import { api } from '../lib/api';
 import { useConfigState } from '../hooks/useConfigState';
 import { PillBar } from '../components/PillBar';
+import { PageTitle } from '../components/Layout';
 import { AgentSettingsPanel } from '../components/AgentSettingsPanel';
 import { TelegramSettingsPanel } from '../components/TelegramSettingsPanel';
 import { Select } from '../components/Select';
@@ -109,7 +110,7 @@ export function Config() {
   return (
     <div>
       <div className="header">
-        <h1>Configuration</h1>
+        <PageTitle>Configuration</PageTitle>
         <p>Manage settings and API keys</p>
       </div>
 

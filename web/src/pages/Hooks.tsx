@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect, Fragment } from 'react';
 import { api } from '../lib/api';
 import { errMsg } from '../lib/utils';
 import { List, ListRow } from '../components/List';
+import { PageTitle } from '../components/Layout';
 import { useResource } from '../hooks/useResource';
 import { Alert } from '../components/Alert';
 import { SkeletonRows } from '../components/Skeleton';
@@ -307,7 +308,7 @@ export function Hooks() {
   return (
     <div>
       <div className="header">
-        <h1>Hooks</h1>
+        <PageTitle>Hooks</PageTitle>
         <p>Keyword blocklist and context injection triggers</p>
       </div>
 

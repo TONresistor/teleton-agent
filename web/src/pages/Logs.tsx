@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { logStore } from '../lib/log-store';
 import { Segmented } from '../components/Segmented';
+import { PageTitle } from '../components/Layout';
 import { SearchBar } from '../components/SearchBar';
 import { EmptyState } from '../components/EmptyState';
 import { toast } from '../lib/toast';
@@ -62,7 +63,7 @@ export function Logs() {
   return (
     <div>
       <div className="header">
-        <h1>Logs</h1>
+        <PageTitle>Logs</PageTitle>
         <p>Live agent output{logs.length ? ` · ${logs.length} entries` : ''}</p>
       </div>
 

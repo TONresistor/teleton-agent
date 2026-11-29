@@ -2,6 +2,7 @@ import { useEffect, useState, useRef, Fragment } from 'react';
 import { api, TaskData } from '../lib/api';
 import { formatDate, formatDateTime, errMsg } from '../lib/utils';
 import { SearchBar } from '../components/SearchBar';
+import { PageTitle } from '../components/Layout';
 import { PillTabs } from '../components/PillTabs';
 import { List, ListRow } from '../components/List';
 import { CodeBlock } from '../components/CodeBlock';
@@ -159,7 +160,7 @@ export function Tasks() {
   return (
     <div>
       <div className="header">
-        <h1>Tasks</h1>
+        <PageTitle>Tasks</PageTitle>
         <p>Scheduled and queued agent tasks</p>
       </div>
 

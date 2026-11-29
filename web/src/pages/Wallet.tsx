@@ -3,6 +3,7 @@ import { api, WalletInfo, WalletTransaction } from '../lib/api';
 import { formatDateTime } from '../lib/utils';
 import { useResource } from '../hooks/useResource';
 import { RefreshButton } from '../components/RefreshButton';
+import { PageTitle } from '../components/Layout';
 import { Segmented } from '../components/Segmented';
 import { List, ListRow } from '../components/List';
 import { Alert } from '../components/Alert';
@@ -106,7 +107,7 @@ export function Wallet() {
   return (
     <div>
       <div className="header">
-        <h1>Wallet</h1>
+        <PageTitle>Wallet</PageTitle>
         <p>TON blockchain wallet</p>
       </div>
 
