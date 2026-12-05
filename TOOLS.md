@@ -1,4 +1,4 @@
-# Tools — 135 total
+# Tools — 137 total
 
 ## Telegram — Messaging (15)
 
@@ -71,14 +71,15 @@
 | `vision_analyze` | Analyze an image using the vision LLM |
 | `telegram_transcribe_audio` | Transcribe voice/audio to text |
 
-## Telegram — Memory (4)
+## Telegram — Memory (5)
 
 | Tool | Description |
 |------|-------------|
 | `memory_write` | Save to agent memory (core, persistent, daily) |
 | `memory_read` | Read agent memory |
 | `memory_search` | Search memory/knowledge by keyword |
-| `session_search` | Search past messages in this chat |
+| `session_search` | Search stored session messages by keyword |
+| `session_read_context` | Read messages around a `session_search` match in the same chat |
 
 ## Telegram — Interactive (5)
 
@@ -128,11 +129,11 @@
 | Tool | Description |
 |------|-------------|
 | `telegram_get_available_gifts` | Browse Star Gift catalog |
-| `telegram_send_gift` | Send a Star Gift to a user |
+| `telegram_get_available_gifts_bot` | Browse the Star Gift catalog in bot mode |
 | `telegram_get_my_gifts` | Get received Star Gifts |
-| `telegram_transfer_collectible` | Transfer a collectible gift |
+| `telegram_get_user_gifts` | List gifts publicly displayed on a user's profile via the Bot API |
 | `telegram_set_collectible_price` | Price a collectible on resale marketplace |
-| `telegram_get_resale_gifts` | Browse collectibles listed for resale |
+| `telegram_get_resale_gifts` | Search resale listings across collections with filters, sorting, and pagination. Fragment supports one collection. |
 | `telegram_buy_resale_gift` | Buy a collectible from resale marketplace |
 | `telegram_set_gift_status` | Set a collectible as emoji status |
 | `telegram_get_collectible_info` | Get Fragment collectible info |
@@ -154,7 +155,7 @@
 |------|-------------|
 | `telegram_send_buttons` | Send inline keyboard buttons (bot mode) |
 
-## TON Blockchain (16)
+## TON Blockchain (15)
 
 | Tool | Description |
 |------|-------------|
@@ -239,7 +240,14 @@
 |------|-------------|
 | `bot_inline_send` | Send an inline bot result into a chat |
 
-## Exec — System (4, plugin)
+## Tool Search (2)
+
+| Tool | Description |
+|------|-------------|
+| `tool_search` | Find tools by capability |
+| `tool_result_read` | Read a stored tool result |
+
+## Exec — System (4, optional)
 
 | Tool | Description |
 |------|-------------|
@@ -248,12 +256,8 @@
 | `exec_service` | Manage systemd services |
 | `exec_status` | Get server status (disk/RAM/CPU/uptime) |
 
-## Deals — Escrow (5, plugin)
+## TON Proxy (1, optional)
 
 | Tool | Description |
 |------|-------------|
-| `deal_propose` | Create a trade deal with Accept/Decline buttons |
-| `deal_verify_payment` | Verify payment for a deal; auto-executes on success |
-| `deal_status` | Get deal details by ID |
-| `deal_list` | List recent deals |
-| `deal_cancel` | Cancel a deal |
+| `ton_proxy_status` | Check whether the TON Proxy is running |

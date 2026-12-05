@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
-  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%5E22.22.2%20%7C%20%5E24.15.0%20%7C%20%3E%3D26.0.0-brightgreen" alt="Node.js ^22.22.2, ^24.15.0, or >=26.0.0"></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%5E22.23.5%20%7C%20%5E24.22.3%20%7C%20%3E%3D26.13.1-brightgreen" alt="Node.js ^22.23.5, ^24.22.3, or >=26.13.1"></a>
   <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-5.9-blue" alt="TypeScript"></a>
   <a href="https://teletonagent.dev"><img src="https://img.shields.io/badge/Website-teletonagent.dev-ff6600" alt="Website"></a>
   <a href="https://docs.teletonagent.dev"><img src="https://img.shields.io/badge/docs-Teleton%20Agents-blue" alt="Documentation"></a>
@@ -56,6 +56,8 @@
 | Tool Search   | 2     | Semantic retrieval plus reading stored tool results            |
 | System        | 5     | Exec (4) and TON Proxy status (1), both optional                |
 
+See [TOOLS.md](TOOLS.md) for the tool list.
+
 ### Advanced Capabilities
 
 | Capability              | Description                                                              |
@@ -83,7 +85,7 @@
 
 ## Prerequisites
 
-- **Node.js `^22.22.2`, `^24.15.0`, or `>=26.0.0`** - [Download](https://nodejs.org/)
+- **Node.js `^22.23.5`, `^24.22.3`, or `>=26.13.1`** - [Download](https://nodejs.org/)
 - **LLM API Key** - One of: [Anthropic](https://console.anthropic.com/) (recommended), [OpenAI](https://platform.openai.com/), [Google](https://aistudio.google.com/), [xAI](https://console.x.ai/), [Groq](https://console.groq.com/), [OpenRouter](https://openrouter.ai/), [Moonshot](https://platform.moonshot.ai/), [Mistral](https://console.mistral.ai/), [Cerebras](https://cloud.cerebras.ai/), [ZAI](https://open.bigmodel.cn/), [MiniMax](https://platform.minimaxi.com/), [Hugging Face](https://huggingface.co/settings/tokens) — or keyless: Codex and Grok Build (CLI auto-detect), Gocoon (TON), Local (Ollama/vLLM)
 - **Telegram Account** - Dedicated account recommended for security
 - **Telegram API Credentials** - From [my.telegram.org/apps](https://my.telegram.org/apps)
@@ -106,13 +108,6 @@ npm install -g teleton@latest
 **Docker:**
 ```bash
 docker run -it -v ~/.teleton:/data ghcr.io/tonresistor/teleton-agent:latest setup
-```
-
-**From source (development):**
-```bash
-git clone https://github.com/TONresistor/teleton-agent.git
-cd teleton-agent
-npm install && npm run build
 ```
 
 ### 2. Setup & Start
@@ -153,12 +148,11 @@ Teleton can run as a **user account** (MTProto) or a **Telegram bot** (Bot API).
 |---|---|---|
 | **Auth** | Phone + api_id + api_hash | Bot token from @BotFather |
 | **Protocol** | MTProto (GramJS) | Bot API (Grammy) |
-| **Tools** | 129 base, up to 134 with optional system modules | Registry filtered automatically by bot-compatible capabilities |
-| **Risk** | Account ban possible | No ban risk |
+| **Tools** | Registry filtered for MTProto capabilities | Registry filtered for Bot API capabilities |
 | **Dialogs/History** | Full access | Not available |
 | **Media sending** | All types | Photos only (v1) |
 | **Inline keyboards** | Via bot_token | Native |
-| **Stars/Gifts** | Full access | Not available |
+| **Stars/Gifts** | Full access | Gift catalog lookup |
 | **Profile editing** | Yes | No |
 | **Scheduled tasks** | Yes | Not available |
 | **Setup** | `telegram.mode: "user"` | `telegram.mode: "bot"` |
@@ -213,30 +207,30 @@ ton_proxy:                   # Optional: .ton domain proxy
 
 ### Supported Models
 
-70+ models across 16 providers. Defined in `src/config/model-catalog.ts`, shared across CLI, WebUI, and Dashboard.
+160+ model options across 16 providers. The CLI and WebUI share the [model catalog](src/config/model-catalog.ts).
 
 <table>
 <tr>
-<td align="center" width="20%"><br><b>Anthropic</b><br>Claude Opus 4.6<br><br></td>
-<td align="center" width="20%"><br><b>Codex</b><br>Auto-detected<br><br></td>
-<td align="center" width="20%"><br><b>OpenAI</b><br>GPT-5<br><br></td>
-<td align="center" width="20%"><br><b>Google</b><br>Gemini 3 Pro<br><br></td>
-<td align="center" width="20%"><br><b>xAI</b><br>Grok 4.1<br><br></td>
+<td align="center" width="20%"><br><b>Anthropic</b><br>Claude Fable 5.2<br><br></td>
+<td align="center" width="20%"><br><b>Codex</b><br>GPT-6.1 Terra<br><br></td>
+<td align="center" width="20%"><br><b>OpenAI</b><br>GPT-6.2 Sol<br><br></td>
+<td align="center" width="20%"><br><b>Google</b><br>Gemini 4 Argon<br><br></td>
+<td align="center" width="20%"><br><b>xAI</b><br>Grok 4.7<br><br></td>
 </tr>
 <tr>
-<td align="center"><br><b>Groq</b><br>Llama 4 Maverick<br><br></td>
+<td align="center"><br><b>Groq</b><br>GPT OSS 120B<br><br></td>
 <td align="center"><br><b>OpenRouter</b><br>Multi-provider<br><br></td>
-<td align="center"><br><b>Moonshot</b><br>Kimi K2.6<br><br></td>
-<td align="center"><br><b>Mistral</b><br>Devstral<br><br></td>
-<td align="center"><br><b>Cerebras</b><br>Qwen 3 235B<br><br></td>
+<td align="center"><br><b>Moonshot</b><br>Kimi K3.1 Pro<br><br></td>
+<td align="center"><br><b>Mistral</b><br>Mistral Large 4.0.8<br><br></td>
+<td align="center"><br><b>Cerebras</b><br>Qwen3.8 27B<br><br></td>
 </tr>
 <tr>
-<td align="center"><br><b>ZAI</b><br>GLM-5<br><br></td>
-<td align="center"><br><b>MiniMax</b><br>M2.5<br><br></td>
-<td align="center"><br><b>Hugging Face</b><br>DeepSeek V3.2<br><br></td>
-<td align="center"><br><b>Gocoon</b><br>Decentralized (TON)<br><br></td>
+<td align="center"><br><b>ZAI</b><br>GLM-5.3<br><br></td>
+<td align="center"><br><b>MiniMax</b><br>MiniMax M3.1 Flash<br><br></td>
+<td align="center"><br><b>Hugging Face</b><br>DeepSeek V4.1 Flash<br><br></td>
+<td align="center"><br><b>Gocoon</b><br>Qwen3-32B<br><br></td>
 <td align="center"><br><b>Local</b><br>Ollama, vLLM, LM Studio<br><br></td>
-<td align="center"><br><b>Grok Build</b><br>CLI auto-detected<br><br></td>
+<td align="center"><br><b>Grok Build</b><br>Grok 4.7<br><br></td>
 </tr>
 </table>
 
@@ -299,7 +293,7 @@ All environment variables override the corresponding `config.yaml` value at star
 
 ## WebUI Dashboard
 
-Optional web dashboard, localhost only, token auth. Start with `teleton start --webui` or `teleton setup --ui`.
+Optional web dashboard with token authentication. It binds to `127.0.0.1` by default. Start with `teleton start --webui` or `teleton setup --ui`.
 
 <table>
 <tr>
@@ -480,7 +474,7 @@ The SDK provides namespaced access to core services:
 | Layer | Technology |
 |-------|------------|
 | LLM | Multi-provider via [pi-ai](https://github.com/mariozechner/pi-ai) (16 providers: Anthropic, Codex, Grok Build, OpenAI, Google, xAI, Groq, OpenRouter, Moonshot, Mistral, Cerebras, ZAI, MiniMax, Hugging Face, Gocoon, Local) |
-| Telegram Userbot | [GramJS](https://gram.js.org/) Layer 229 fork (MTProto) |
+| Telegram Userbot | [GramJS fork](https://github.com/TONresistor/gramjs) 2.39.0, Layer 236 (MTProto) |
 | Inline Bot | [Grammy](https://grammy.dev/) (Bot API, plugin inline cards and callbacks) |
 | Blockchain | [TON SDK](https://github.com/ton-org/ton) (W5R1 wallet) |
 | DeFi | STON.fi SDK, DeDust SDK |
@@ -490,7 +484,7 @@ The SDK provides namespaced access to core services:
 | Embeddings | [@huggingface/transformers](https://www.npmjs.com/package/@huggingface/transformers) (local ONNX) or Voyage AI |
 | MCP Client | [@modelcontextprotocol/sdk](https://modelcontextprotocol.io/) (stdio + SSE + Streamable HTTP) |
 | WebUI | [Hono](https://hono.dev/) (API) + React + Vite (frontend) |
-| Language | TypeScript 5.9, Node.js `^22.22.2`, `^24.15.0`, or `>=26.0.0` |
+| Language | TypeScript 5.9, Node.js `^22.23.5`, `^24.22.3`, or `>=26.13.1` |
 
 ### Project Structure
 
@@ -526,10 +520,9 @@ src/
 │   ├── debounce.ts         # Message batching for groups
 │   ├── formatting.ts       # Markdown → Telegram HTML
 │   ├── task-executor.ts    # Scheduled task runner
-│   ├── task-dependency-resolver.ts  # DAG-based task chains
-│   └── callbacks/          # Inline button routing
+│   └── task-dependency-resolver.ts  # DAG-based task chains
 ├── memory/                 # Storage and knowledge
-│   ├── schema.ts           # 16 tables, 42 indexes/triggers, FTS5, vec0, semver migrations
+│   ├── schema.ts           # SQLite schema and migrations
 │   ├── database.ts         # SQLite + WAL + sqlite-vec
 │   ├── search/             # RAG system (hybrid vector + BM25 fusion via RRF)
 │   ├── embeddings/         # Local ONNX + Voyage AI + caching provider
@@ -544,7 +537,7 @@ src/
 │   ├── manager.ts         # Binary download, start/stop, PID file, health checks
 │   ├── module.ts          # Module lifecycle integration
 │   └── tools.ts           # ton_proxy_status tool
-├── sdk/                    # Plugin SDK (v2.1.0)
+├── sdk/                    # Plugin SDK (v2.1.1)
 │   ├── index.ts            # SDK factory (createPluginSDK, all objects frozen)
 │   ├── ton.ts              # TON service for plugins
 │   ├── telegram.ts         # Telegram service for plugins
@@ -554,14 +547,14 @@ src/
 │   ├── store.ts            # Session persistence (SQLite, daily reset, idle expiry)
 │   └── transcript.ts       # JSONL conversation transcripts
 ├── soul/                   # System prompt assembly
-│   └── loader.ts           # 10 sections: soul + security + strategy + memory + context + ...
+│   └── loader.ts           # System prompt sections and workspace context
 ├── config/                 # Configuration
 │   ├── schema.ts           # Zod schemas + validation
 │   ├── providers.ts        # Multi-provider LLM registry (16 providers)
-│   └── model-catalog.ts    # Shared model catalog (70+ models across all providers)
+│   └── model-catalog.ts    # Shared model catalog
 ├── webui/                  # Optional web dashboard
 │   ├── server.ts           # Hono server, auth middleware, static serving
-│   └── routes/             # 14 route groups (status, tools, logs, memory, soul, plugins, mcp, tasks, workspace, config, marketplace, hooks, ton-proxy, setup)
+│   └── routes/             # Dashboard API routes
 ├── api/                    # Management API (HTTPS control plane)
 │   ├── server.ts           # Hono HTTPS server, TLS, middleware stack
 │   ├── bootstrap.ts        # API-only mode (no config needed)
@@ -573,7 +566,7 @@ src/
 ├── templates/              # Workspace template files (SOUL.md, etc.)
 └── cli/                    # CLI commands (setup, config, doctor, mcp)
 
-web/                        # React + Vite frontend (11 pages)
+web/                        # React + Vite frontend
 packages/sdk/               # Published @teleton-agent/sdk
 ```
 
@@ -618,7 +611,7 @@ Do not open public issues for security vulnerabilities. Contact maintainers (t.m
 ```bash
 git clone https://github.com/TONresistor/teleton-agent.git
 cd teleton-agent
-npm install
+npm install && npm --prefix web install && npm run build
 npm run setup
 npm run dev  # Watch mode with auto-restart
 ```
