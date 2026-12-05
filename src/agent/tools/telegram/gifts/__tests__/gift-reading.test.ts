@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { validateToolCall } from "@earendil-works/pi-ai";
 import { Api } from "telegram";
 import { toLong } from "../../../../../utils/gramjs-bigint.js";
 import type { ToolContext } from "../../../types.js";
-import { telegramGetResaleGiftsExecutor } from "../get-resale-gifts.js";
+import { telegramGetResaleGiftsExecutor, telegramGetResaleGiftsTool } from "../get-resale-gifts.js";
 import { telegramGetUniqueGiftExecutor } from "../get-unique-gift.js";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -54,6 +55,107 @@ describe("gift resale prices", () => {
     const [request] = invoke.mock.calls[0] as [Api.payments.GetResaleStarGifts];
     expect(request.getBytes().readUInt32LE(4)).toBe(flags);
   });
+
+  it("queries multiple collections with a server sort, attribute filters, and a cursor", async () => {
+    invoke.mockResolvedValue(
+      new Api.payments.ResaleStarGifts({
+        count: 8,
+        nextOffset: "next-page",
+        gifts: [
+          gift("Plush-1", {
+            attributes: [
+              new Api.StarGiftAttributeBackdrop({
+                name: "Black",
+                backdropId: 3,
+                centerColor: 0,
+                edgeColor: 0,
+                patternColor: 0,
+                textColor: 0,
+                rarity: new Api.StarGiftAttributeRarity({ permille: 10 }),
+              }),
+            ],
+          }),
+        ],
+        chats: [],
+        users: [],
+      })
+    );
+
+    const args = validateToolCall([telegramGetResaleGiftsTool], {
+      type: "toolCall",
+      id: "resale-search",
+      name: telegramGetResaleGiftsTool.name,
+      arguments: {
+        giftIds: ["2", "9007199254740993"],
+        query: "  black  ",
+        market: "ton",
+        sort: "price_desc",
+        attributes: [
+          { type: "model", id: "9007199254740995" },
+          { type: "pattern", id: "12" },
+          { type: "backdrop", id: 3 },
+        ],
+        cursor: "previous-page",
+        limit: 5,
+      },
+    });
+    const result = await telegramGetResaleGiftsExecutor(args, context);
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+    const [request] = invoke.mock.calls[0] as [Api.payments.GetResaleStarGiftsMerged];
+    expect(request).toBeInstanceOf(Api.payments.GetResaleStarGiftsMerged);
+    expect(request.getBytes().readUInt32LE(4)).toBe(0xda);
+    expect(request.giftIds.map(String)).toEqual(["2", "9007199254740993"]);
+    expect(request).toMatchObject({ query: "black", offset: "previous-page", limit: 5 });
+    expect(request.attributes).toMatchObject([
+      { className: "StarGiftAttributeIdModel", documentId: toLong("9007199254740995") },
+      { className: "StarGiftAttributeIdPattern", documentId: toLong("12") },
+      { className: "StarGiftAttributeIdBackdrop", backdropId: 3 },
+    ]);
+    expect(result.data).toMatchObject({
+      giftIds: ["2", "9007199254740993"],
+      count: 1,
+      totalCount: 8,
+      nextCursor: "next-page",
+      listings: [{ giftId: "2", attributes: [{ type: "backdrop", name: "Black", id: 3 }] }],
+    });
+  });
+
+  it("keeps legacy pagination and the Fragment RPC for one collection", async () => {
+    invoke.mockResolvedValue(resaleResponse());
+    const result = await telegramGetResaleGiftsExecutor(
+      {
+        giftId: "2",
+        market: "fragment",
+        sortByPrice: true,
+        cursor: "fragment-page",
+      },
+      context
+    );
+
+    const [request] = invoke.mock.calls[0] as [Api.payments.GetResaleStarGifts];
+    expect(request).toBeInstanceOf(Api.payments.GetResaleStarGifts);
+    expect(request.getBytes().readUInt32LE(4)).toBe(0x82);
+    expect(request.offset).toBe("fragment-page");
+    expect(result.data).toMatchObject({ giftId: "2", listings: [], nextCursor: null });
+  });
+
+  it.each([
+    {},
+    { giftId: "2", giftIds: ["3"] },
+    { giftIds: ["9223372036854775808"] },
+    { giftIds: ["2", "3"], market: "fragment" },
+    { giftId: "2", query: "black", market: "fragment" },
+    { giftId: "2", sort: "number_desc", market: "fragment" },
+  ] satisfies Parameters<typeof telegramGetResaleGiftsExecutor>[0][])(
+    "rejects unsupported parameters %j before calling Telegram",
+    async (params) => {
+      const result = await telegramGetResaleGiftsExecutor(params, context);
+
+      expect(result.success).toBe(false);
+      expect(invoke).not.toHaveBeenCalled();
+    }
+  );
 
   it("distinguishes mixed, Stars-only, TON-only, and absent prices", async () => {
     const ton = new Api.StarsTonAmount({ amount: toLong("9007199254740993001") });
