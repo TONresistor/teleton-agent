@@ -940,14 +940,19 @@
                     </tbody>
                 </table></div>
 
-                <h3 id="telegram_create_scheduled_task"><code>telegram_create_scheduled_task</code></h3>
-                <p>Schedule a task for future execution by the agent.</p>
+                <h3 id="telegram_create_scheduled_task"><code>telegram_create_scheduled_task</code> <small>user · admin</small></h3>
+                <p>Schedule a one-off task or set a daily or interval recurrence. Manage the schedule and view its run history in Tasks.</p>
                 <div class="table-wrapper"><table>
                     <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
                     <tbody>
-                        <tr><td><code>task</code></td><td>string</td><td>Task description/instruction for the agent</td></tr>
-                        <tr><td><code>timestamp</code></td><td>number</td><td>Unix timestamp for execution</td></tr>
-                        <tr><td><code>chatId</code></td><td>string?</td><td>Chat context for the task</td></tr>
+                        <tr><td><code>description</code></td><td>string</td><td>What the agent should do</td></tr>
+                        <tr><td><code>scheduleDate</code></td><td>string?</td><td>One-off execution time in ISO 8601 with a time zone offset</td></tr>
+                        <tr><td><code>scheduleInSeconds</code></td><td>number?</td><td>Delay until a one-off run</td></tr>
+                        <tr><td><code>recurrence</code></td><td>object?</td><td><code>{frequency: "daily", time: "09:00", timezone: "Europe/Madrid"}</code> or <code>{frequency: "interval", everySeconds: 3600}</code>. Use on its own.</td></tr>
+                        <tr><td><code>payload</code></td><td>string?</td><td>JSON for an agent task or a direct read. Put a checklist in <code>instructions</code> for an <code>agent_task</code>.</td></tr>
+                        <tr><td><code>reason</code></td><td>string?</td><td>Why the task was scheduled</td></tr>
+                        <tr><td><code>priority</code></td><td>number?</td><td>Priority from 0 to 10</td></tr>
+                        <tr><td><code>dependsOn</code></td><td>string[]?</td><td>Parent task IDs for a one-off task</td></tr>
                     </tbody>
                 </table></div>
             </section>

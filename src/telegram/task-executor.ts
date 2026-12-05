@@ -66,7 +66,8 @@ export async function executeScheduledTask(
   agent: AgentRuntime,
   toolContext: ToolContext,
   toolRegistry: ToolRegistry,
-  parentResults?: Array<{ taskId: string; description: string; result: unknown }>
+  parentResults?: Array<{ taskId: string; description: string; result: unknown }>,
+  options?: { failOnToolError?: boolean }
 ): Promise<string> {
   if (!task.payload) {
     // No payload = simple reminder, just notify agent
@@ -81,12 +82,14 @@ export async function executeScheduledTask(
       // Scheduled direct calls are limited to read-only tools. Actions must run
       // through an agent turn (and its normal authorization gates).
       if (toolRegistry.getToolCategory(payload.tool) !== "data-bearing") {
+        const toolError = `Refused scheduled action tool "${payload.tool}"; only data-bearing tools can auto-execute.`;
+        if (options?.failOnToolError) throw new Error(toolError);
         return buildAgentPrompt(
           task,
           {
             toolExecuted: payload.tool,
             toolParams: payload.params ?? {},
-            toolError: `Refused scheduled action tool "${payload.tool}"; only data-bearing tools can auto-execute.`,
+            toolError,
           },
           parentResults
         );
@@ -99,6 +102,8 @@ export async function executeScheduledTask(
         arguments: parseToolArguments(payload.params ?? {}),
       };
       const result = await toolRegistry.execute(toolCall, toolContext);
+      if (options?.failOnToolError && !result.success)
+        throw new Error(result.error ?? "Scheduled tool failed");
 
       // Build prompt with task context + tool result
       return buildAgentPrompt(
@@ -112,6 +117,7 @@ export async function executeScheduledTask(
         parentResults
       );
     } catch (error) {
+      if (options?.failOnToolError) throw error;
       // Tool failed, notify agent
       return buildAgentPrompt(
         task,

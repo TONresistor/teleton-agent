@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, Fragment } from 'react';
-import { api, TaskData } from '../lib/api';
+import { api, type TaskData, type RecurringTaskData } from '../lib/api';
 import { formatDate, formatDateTime, errMsg } from '../lib/utils';
 import { SearchBar } from '../components/SearchBar';
 import { PageTitle } from '../components/Layout';
@@ -63,11 +63,36 @@ function KV({ label, children }: { label: string; children: React.ReactNode }) {
   );
 }
 
+function RecurringTaskHistory({ id }: { id: string }) {
+  const { data: runs, loading, error, reload } = useResource(
+    () => api.recurringTaskRuns(id).then((response) => response.data ?? []),
+    [id],
+  );
+
+  return (
+    <div>
+      <div className="task-detail-actions"><strong>History</strong><RefreshButton onRefresh={reload} /></div>
+      {error && <Alert type="error" message={error} />}
+      {loading ? <SkeletonRows /> : runs?.length === 0 ? <p>No runs yet.</p> : (
+        <List>
+          {runs?.map((run) => (
+            <ListRow key={run.id} title={formatDateTime(run.scheduledFor)}
+              subtitle={run.error || run.result || STATUS_LABELS[run.status]}
+              trailing={STATUS_LABELS[run.status]} />
+          ))}
+        </List>
+      )}
+    </div>
+  );
+}
+
 export function Tasks() {
   const confirm = useConfirm();
   const [filter, setFilter] = useState<TaskStatus | ''>('');
   const [query, setQuery] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
+  const [recurringOpenId, setRecurringOpenId] = useState<string | null>(null);
+  const [changingSchedule, setChangingSchedule] = useState(false);
 
   const [cleanMenuOpen, setCleanMenuOpen] = useState(false);
   const cleanRef = useRef<HTMLDivElement>(null);
@@ -76,6 +101,22 @@ export function Tasks() {
     () => api.tasksList().then((r) => r.data ?? []),
     [],
   );
+  const recurring = useResource(() => api.recurringTasksList().then((response) => response.data ?? []), []);
+
+  const changeSchedule = async (id: string, status: RecurringTaskData['status']) => {
+    if (status === 'cancelled' && !(await confirm({
+      message: 'Cancel future runs of this task?', confirmLabel: 'Cancel task',
+    }))) return;
+    setChangingSchedule(true);
+    try {
+      await api.changeRecurringTaskStatus(id, status);
+      await recurring.reload();
+    } catch (error) {
+      recurring.setError(errMsg(error));
+    } finally {
+      setChangingSchedule(false);
+    }
+  };
 
   const allTasks = tasks ?? [];
 
@@ -165,6 +206,43 @@ export function Tasks() {
       </div>
 
       {error && <Alert type="error" message={error} onDismiss={() => setError(null)} style={{ marginBottom: '14px' }} />}
+      {recurring.error && <Alert type="error" message={recurring.error} />}
+
+      {!!recurring.data?.length && (
+        <section style={{ marginBottom: '16px' }}>
+          <h2>Recurring tasks</h2>
+          <List>
+            {recurring.data.map((task) => {
+              const isOpen = recurringOpenId === task.id;
+              const cadence = task.recurrence.frequency === 'daily'
+                ? `Daily at ${task.recurrence.time} (${task.recurrence.timezone})`
+                : `Every ${task.recurrence.everySeconds % 60 === 0 ? `${task.recurrence.everySeconds / 60} min` : `${task.recurrence.everySeconds} s`}`;
+              return (
+                <Fragment key={task.id}>
+                  <ListRow title={task.description}
+                    subtitle={`${cadence} · ${task.nextRunAt ? `Next: ${formatDateTime(task.nextRunAt)}` : task.status}`}
+                    disclosure expanded={isOpen} onClick={() => setRecurringOpenId(isOpen ? null : task.id)} />
+                  {isOpen && (
+                    <div className="ios-sublist task-detail">
+                      {task.status !== 'cancelled' && (
+                        <div className="task-detail-actions">
+                          <button className="btn-ghost btn-sm" disabled={changingSchedule}
+                            onClick={() => void changeSchedule(task.id, task.status === 'active' ? 'paused' : 'active')}>
+                            {task.status === 'active' ? 'Pause' : 'Resume'}
+                          </button>
+                          <button className="btn-danger btn-sm" disabled={changingSchedule}
+                            onClick={() => void changeSchedule(task.id, 'cancelled')}>Cancel</button>
+                        </div>
+                      )}
+                      <RecurringTaskHistory id={task.id} />
+                    </div>
+                  )}
+                </Fragment>
+              );
+            })}
+          </List>
+        </section>
+      )}
 
       {/* Filters */}
       <div style={{ marginBottom: '10px', overflowX: 'auto' }}>
@@ -191,7 +269,7 @@ export function Tasks() {
             )}
           </div>
         )}
-        <RefreshButton onRefresh={reload} />
+        <RefreshButton onRefresh={() => Promise.all([reload(), recurring.reload()])} />
       </div>
 
       {loading ? (

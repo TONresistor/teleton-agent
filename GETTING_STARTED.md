@@ -149,7 +149,7 @@ Admin commands are only available to users listed in `admin_ids`. All commands w
 |---------|-------------|
 | `/ping` | Check if agent is alive |
 | `/status` | Uptime, model, tool count, memory stats |
-| `/task <description>` | Give agent a task to execute |
+| `/task <description>` | Schedule a one-off or recurring task |
 | `/clear` | Clear current chat history |
 | `/clear <chat_id>` | Clear specific chat history |
 | `/model <name>` | Switch LLM model at runtime |

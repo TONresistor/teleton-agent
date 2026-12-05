@@ -147,7 +147,7 @@
 | Tool | Description |
 |------|-------------|
 | `telegram_send_story` | Post a disappearing story |
-| `telegram_create_scheduled_task` | Schedule a task for future execution |
+| `telegram_create_scheduled_task` | Schedule a one-off task or use `recurrence` for daily or interval runs |
 
 ## Telegram — Bot (1)
 

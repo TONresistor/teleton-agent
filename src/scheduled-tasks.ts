@@ -1,10 +1,14 @@
-import type { AgentRuntime } from "./agent/runtime.js";
+import type { AgentRuntime, ProcessMessageOptions } from "./agent/runtime.js";
+import type { ToolContext } from "./agent/tools/types.js";
+import type { Task } from "./memory/agent/tasks.js";
 import type { ITelegramBridge } from "./telegram/bridge-interface.js";
 import type { Config } from "./config/schema.js";
 import type { TelegramMessage } from "./telegram/bridge.js";
 import type { TaskDependencyResolver } from "./telegram/task-dependency-resolver.js";
 import { getErrorMessage } from "./utils/errors.js";
 import { createLogger } from "./utils/logger.js";
+import { isSilentReply } from "./constants/tokens.js";
+import { sentSuccessfullyToChat } from "./agent/telegram-send-state.js";
 
 const log = createLogger("ScheduledTaskHandler");
 
@@ -25,7 +29,6 @@ export class ScheduledTaskHandler {
   async execute(message: TelegramMessage): Promise<void> {
     // Hoist all dynamic imports to top of function
     const { getTaskStore } = await import("./memory/agent/tasks.js");
-    const { executeScheduledTask } = await import("./telegram/task-executor.js");
     const { TaskDependencyResolver } = await import("./telegram/task-dependency-resolver.js");
     const { getDatabase } = await import("./memory/index.js");
 
@@ -107,31 +110,16 @@ export class ScheduledTaskHandler {
         config: this.config,
       };
 
-      // Get tool registry from agent runtime
-      const toolRegistry = this.agent.getToolRegistry();
-      if (!toolRegistry) {
-        throw new Error("Tool registry not available");
-      }
-
-      // Execute task and get prompt for agent (with parent context)
-      const agentPrompt = await executeScheduledTask(
+      const response = await this.runTask(
         task,
-        this.agent,
         toolContext,
-        toolRegistry,
+        {
+          userName: "self-scheduled-task",
+          timestamp: message.timestamp.getTime(),
+          messageId: message.id,
+        },
         parentResults
       );
-
-      // Feed prompt to agent (agent loop with full context)
-      const response = await this.agent.processMessage({
-        chatId: task.originChatId,
-        userMessage: agentPrompt,
-        userName: "self-scheduled-task",
-        timestamp: message.timestamp.getTime(),
-        isGroup: task.originIsGroup,
-        toolContext,
-        messageId: message.id,
-      });
 
       // Send agent response
       if (response.content && response.content.trim().length > 0) {
@@ -172,5 +160,85 @@ export class ScheduledTaskHandler {
         log.debug({ error: getErrorMessage(innerError) }, "Failed to update task status");
       }
     }
+  }
+
+  async executeRecurring(task: Task): Promise<void> {
+    const { getTaskStore } = await import("./memory/agent/tasks.js");
+    const { getDatabase } = await import("./memory/index.js");
+    const db = getDatabase().getDb();
+    const tasks = getTaskStore(db);
+
+    try {
+      const { originSenderId, originChatId, originIsGroup } = task;
+      if (
+        !originSenderId ||
+        !originChatId ||
+        originIsGroup === undefined ||
+        !this.config.telegram.admin_ids.includes(originSenderId)
+      ) {
+        throw new Error("The recurring task creator is no longer authorized");
+      }
+
+      const { group_policy, dm_policy, group_allow_from } = this.config.telegram;
+      const policy = originIsGroup ? group_policy : dm_policy;
+      if (
+        policy === "disabled" ||
+        (originIsGroup &&
+          policy === "allowlist" &&
+          !group_allow_from.includes(Number(originChatId)))
+      ) {
+        throw new Error("The recurring task's originating chat is no longer allowed");
+      }
+
+      const context = {
+        bridge: this.bridge,
+        db,
+        chatId: originChatId,
+        isGroup: originIsGroup,
+        senderId: originSenderId,
+        config: this.config,
+      };
+      const response = await this.runTask(task, context, {
+        userName: "recurring-task",
+        timestamp: Date.now(),
+        turnId: `recurring-task:${task.id}`,
+      });
+
+      if (
+        response.content.trim() &&
+        !isSilentReply(response.content) &&
+        !response.toolCalls?.some((call) => sentSuccessfullyToChat(call, originChatId))
+      ) {
+        await this.bridge.sendMessage({ chatId: originChatId, text: response.content });
+      }
+      tasks.completeTask(task.id, response.content);
+      log.info({ taskId: task.id }, "Executed recurring task occurrence");
+    } catch (error) {
+      tasks.failTask(task.id, getErrorMessage(error));
+      log.error({ err: error, taskId: task.id }, "Recurring task occurrence failed");
+    }
+  }
+
+  private async runTask(
+    task: Task,
+    context: ToolContext & { chatId: string; isGroup: boolean },
+    turn: Pick<ProcessMessageOptions, "userName" | "timestamp" | "messageId" | "turnId">,
+    parentResults?: Array<{ taskId: string; description: string; result: unknown }>
+  ) {
+    const { executeScheduledTask } = await import("./telegram/task-executor.js");
+    const registry = this.agent.getToolRegistry();
+    if (!registry) throw new Error("Tool registry not available");
+    const prompt = turn.turnId
+      ? await executeScheduledTask(task, this.agent, context, registry, parentResults, {
+          failOnToolError: true,
+        })
+      : await executeScheduledTask(task, this.agent, context, registry, parentResults);
+    return this.agent.processMessage({
+      ...turn,
+      chatId: context.chatId,
+      isGroup: context.isGroup,
+      userMessage: prompt,
+      toolContext: context,
+    });
   }
 }

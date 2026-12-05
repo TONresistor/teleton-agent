@@ -219,6 +219,25 @@ export interface ToolConfigData {
   enabled?: boolean;
 }
 
+export interface RecurringTaskData {
+  id: string;
+  description: string;
+  status: "active" | "paused" | "cancelled";
+  recurrence:
+    | { frequency: "daily"; time: string; timezone: string }
+    | { frequency: "interval"; everySeconds: number };
+  nextRunAt: string | null;
+}
+
+export interface RecurringTaskRun {
+  id: string;
+  status: TaskData["status"];
+  scheduledFor: string;
+  completedAt: string | null;
+  result: string | null;
+  error: string | null;
+}
+
 export interface ToolRagStatus {
   enabled: boolean;
   indexed: boolean;

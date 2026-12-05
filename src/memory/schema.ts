@@ -26,6 +26,24 @@ const DDL_TASK_DEPENDENCIES = `
     CREATE INDEX IF NOT EXISTS idx_task_deps_parent ON task_dependencies(depends_on_task_id);
 `;
 
+const DDL_RECURRING_TASKS = `
+    CREATE TABLE IF NOT EXISTS recurring_tasks (
+      id TEXT PRIMARY KEY,
+      task_json TEXT NOT NULL,
+      recurrence_json TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('active', 'paused', 'cancelled')),
+      next_run_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_recurring_tasks_due ON recurring_tasks(status, next_run_at);
+
+    CREATE TABLE IF NOT EXISTS recurring_task_runs (
+      recurring_task_id TEXT NOT NULL REFERENCES recurring_tasks(id),
+      scheduled_for INTEGER NOT NULL,
+      task_id TEXT NOT NULL UNIQUE REFERENCES tasks(id) ON DELETE CASCADE,
+      PRIMARY KEY (recurring_task_id, scheduled_for)
+    );
+`;
+
 const DDL_EMBEDDING_CACHE = `
     CREATE TABLE IF NOT EXISTS embedding_cache (
       hash TEXT NOT NULL,
@@ -274,6 +292,7 @@ export function ensureSchema(db: Database.Database): void {
 
     -- Task Dependencies (for chained tasks)
     ${DDL_TASK_DEPENDENCIES}
+    ${DDL_RECURRING_TASKS}
 
     -- ============================================
     -- TELEGRAM FEED
@@ -597,7 +616,7 @@ export function setSchemaVersion(db: Database.Database, version: string): void {
   ).run(version);
 }
 
-export const CURRENT_SCHEMA_VERSION = "1.26.0";
+export const CURRENT_SCHEMA_VERSION = "1.27.0";
 
 export function runMigrations(db: Database.Database): void {
   const currentVersion = getSchemaVersion(db);
@@ -1179,6 +1198,10 @@ export function runMigrations(db: Database.Database): void {
 
   if (!currentVersion || versionLessThan(currentVersion, "1.26.0")) {
     addColumnIfNotExists(db, "agent_turn_traces", "cost_incomplete", "INTEGER NOT NULL DEFAULT 0");
+  }
+
+  if (!currentVersion || versionLessThan(currentVersion, "1.27.0")) {
+    db.exec(DDL_RECURRING_TASKS);
   }
 
   setSchemaVersion(db, CURRENT_SCHEMA_VERSION);

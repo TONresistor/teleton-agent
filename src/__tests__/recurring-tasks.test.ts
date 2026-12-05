@@ -1,0 +1,195 @@
+import Database from "better-sqlite3";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getRecurringTaskStore } from "../memory/agent/recurring-tasks.js";
+import { getTaskStore } from "../memory/agent/tasks.js";
+import { nextOccurrence } from "../memory/agent/recurrence.js";
+import { ensureSchema, runMigrations, setSchemaVersion } from "../memory/schema.js";
+import { ScheduledTaskHandler } from "../scheduled-tasks.js";
+import { RecurringTaskRunner } from "../recurring-tasks.js";
+import { telegramCreateScheduledTaskExecutor } from "../agent/tools/telegram/tasks/create-scheduled-task.js";
+import { createTasksRoutes } from "../webui/routes/tasks.js";
+
+const memory = vi.hoisted(() => ({ db: null as Database.Database | null }));
+vi.mock("../memory/index.js", () => ({ getDatabase: () => ({ getDb: () => memory.db }) }));
+
+const interval = { frequency: "interval", everySeconds: 60 } as const;
+const template = {
+  description: "News digest",
+  priority: 0,
+  originSenderId: 42,
+  originChatId: "-100123",
+  originIsGroup: true,
+  payload: JSON.stringify({ type: "agent_task", instructions: "Read News and summarize it" }),
+};
+const seconds = (value: string) => Date.parse(value) / 1000;
+
+describe("wall-clock recurrence", () => {
+  it("keeps an existing daily hour in Madrid across daylight-saving changes", () => {
+    const daily = { frequency: "daily", time: "09:00", timezone: "Europe/Madrid" } as const;
+    expect(nextOccurrence(daily, seconds("2026-03-28T08:00:00Z"))).toBe(
+      seconds("2026-03-29T07:00:00Z")
+    );
+    expect(nextOccurrence(daily, seconds("2026-10-24T07:00:00Z"))).toBe(
+      seconds("2026-10-25T08:00:00Z")
+    );
+  });
+
+  it("skips a missing local hour and executes only once during a repeated hour", () => {
+    const daily = { frequency: "daily", time: "02:30", timezone: "Europe/Madrid" } as const;
+    expect(nextOccurrence(daily, seconds("2026-03-29T00:00:00Z"))).toBe(
+      seconds("2026-03-30T00:30:00Z")
+    );
+    const first = nextOccurrence(daily, seconds("2026-10-25T00:00:00Z"));
+    expect(first).toBe(seconds("2026-10-25T00:30:00Z"));
+    expect(nextOccurrence(daily, first)).toBe(seconds("2026-10-26T01:30:00Z"));
+  });
+});
+
+describe("recurring task lifecycle", () => {
+  let db: Database.Database;
+  let runner: RecurringTaskRunner | undefined;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-05T08:00:00Z"));
+    db = new Database(":memory:");
+    ensureSchema(db);
+    memory.db = db;
+  });
+
+  afterEach(async () => {
+    await runner?.stopAndDrain();
+    runner = undefined;
+    db.close();
+    memory.db = null;
+    vi.useRealTimers();
+  });
+
+  it("creates a recurring task without scheduling a Saved Messages trigger", async () => {
+    const result = await telegramCreateScheduledTaskExecutor(
+      {
+        description: template.description,
+        payload: template.payload,
+        recurrence: interval,
+      },
+      { db, chatId: template.originChatId, senderId: 42, isGroup: true } as never
+    );
+    expect(result).toMatchObject({
+      success: true,
+      data: { recurrence: interval, nextRunAt: "2026-12-05T08:01:00.000Z" },
+    });
+    expect(getTaskStore(db).listTasks()).toEqual([]);
+    expect(getRecurringTaskStore(db).list()).toHaveLength(1);
+
+    const invalid = await telegramCreateScheduledTaskExecutor(
+      {
+        description: template.description,
+        recurrence: interval,
+        scheduleInSeconds: 60,
+      },
+      { db } as never
+    );
+    expect(invalid.success).toBe(false);
+    expect(getRecurringTaskStore(db).list()).toHaveLength(1);
+  });
+
+  it("runs twice in the originating group, then stops sending while paused", async () => {
+    const store = getRecurringTaskStore(db);
+    const config = { telegram: { admin_ids: [42], group_policy: "open" } };
+    const sendMessage = vi.fn(async () => ({}));
+    const processMessage = vi.fn(async () => ({ content: "Digest with links" }));
+    const handler = new ScheduledTaskHandler(
+      { getToolRegistry: () => ({}), processMessage } as never,
+      { sendMessage } as never,
+      config as never
+    );
+    runner = new RecurringTaskRunner(store, (task) => handler.executeRecurring(task));
+    runner.start();
+    const schedule = store.create(template, interval);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.dynamicImportSettled();
+    await vi.waitFor(() => expect(store.getRuns(schedule.id)?.[0].status).toBe("done"));
+    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.waitFor(() => expect(store.getRuns(schedule.id)).toHaveLength(2));
+    await vi.waitFor(() => expect(store.getRuns(schedule.id)?.[0].status).toBe("done"));
+
+    expect(processMessage).toHaveBeenCalledTimes(2);
+    const calls = processMessage.mock.calls as unknown as Array<
+      [{ turnId: string; userMessage: string }]
+    >;
+    expect(calls[0][0].userMessage).toContain("Read News and summarize it");
+    expect(calls[0][0].turnId).not.toBe(calls[1][0].turnId);
+    expect(sendMessage.mock.calls).toEqual([
+      [{ chatId: "-100123", text: "Digest with links" }],
+      [{ chatId: "-100123", text: "Digest with links" }],
+    ]);
+    expect(store.getRuns(schedule.id)?.map((run) => run.status)).toEqual(["done", "done"]);
+
+    store.setStatus(schedule.id, "paused");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(processMessage).toHaveBeenCalledTimes(2);
+    expect(store.list()[0].nextRunAt).toBeNull();
+
+    store.setStatus(schedule.id, "active");
+    config.telegram.group_policy = "disabled";
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(store.getRuns(schedule.id)?.[0]).toMatchObject({
+      status: "failed",
+      error: expect.stringContaining("originating chat is no longer allowed"),
+    });
+    config.telegram.group_policy = "open";
+    config.telegram.admin_ids = [];
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(processMessage).toHaveBeenCalledTimes(2);
+    expect(store.getRuns(schedule.id)?.[0]).toMatchObject({
+      status: "failed",
+      error: expect.stringContaining("authorized"),
+    });
+  });
+
+  it("claims once, skips missed runs on restart, and retains the interrupted outcome", () => {
+    const store = getRecurringTaskStore(db);
+    const now = Math.floor(Date.now() / 1000);
+    const schedule = store.create(template, interval, now);
+    expect(store.claimDue(now + 60)?.status).toBe("in_progress");
+    expect(store.claimDue(now + 60)).toBeUndefined();
+    expect(store.claimDue(now + 120)).toBeUndefined();
+    expect(getTaskStore(db).recoverInterruptedTasks()).toBe(1);
+
+    store.skipMissed(now + 185);
+    expect(store.nextDue()).toBe(now + 240);
+    expect(store.getRuns(schedule.id)).toMatchObject([
+      { status: "failed", error: expect.stringContaining("outcome unknown") },
+    ]);
+  });
+
+  it("exposes recurring controls through the Tasks API and preserves legacy rows on migration", async () => {
+    const old = getTaskStore(db).createTask({ description: "One-off" });
+    db.exec("DROP TABLE recurring_task_runs; DROP TABLE recurring_tasks");
+    setSchemaVersion(db, "1.26.0");
+    runMigrations(db);
+    const schedule = getRecurringTaskStore(db).create(template, interval);
+    const app = createTasksRoutes({ memory: { db } } as never);
+
+    const tasks = await app.request("/");
+    expect(await tasks.json()).toMatchObject({ data: [{ id: old.id }] });
+    const list = await app.request("/recurring");
+    expect(await list.json()).toMatchObject({ data: [{ id: schedule.id, status: "active" }] });
+    const setStatus = (status: string) =>
+      app.request(`/recurring/${schedule.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+    expect(await (await setStatus("paused")).json()).toMatchObject({
+      data: { status: "paused", nextRunAt: null },
+    });
+    expect((await setStatus("active")).status).toBe(200);
+    expect((await setStatus("cancelled")).status).toBe(200);
+    expect((await setStatus("active")).status).toBe(409);
+    expect(await (await app.request(`/recurring/${schedule.id}/runs`)).json()).toMatchObject({
+      data: [],
+    });
+  });
+});

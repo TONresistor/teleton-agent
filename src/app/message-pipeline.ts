@@ -246,7 +246,8 @@ export class MessagePipeline {
             `[ADMIN TASK]\n` +
             `Create a scheduled task using the telegram_create_scheduled_task tool.\n\n` +
             `Guidelines:\n` +
-            `- If the description mentions a specific time or delay, use it as scheduleDate\n` +
+            `- For a repeated task, use recurrence. Use the user's timezone for a daily wall-clock time; ask if it is unclear.\n` +
+            `- For a one-off task, use scheduleDate for a specific time or scheduleInSeconds for a delay\n` +
             `- Otherwise, schedule 1 minute from now for immediate execution\n` +
             `- For simple operations (check a price, send a message), use a tool_call payload\n` +
             `- For complex multi-step tasks, use an agent_task payload with detailed instructions\n` +

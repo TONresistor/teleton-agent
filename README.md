@@ -69,7 +69,7 @@ See [TOOLS.md](TOOLS.md) for the tool list.
 | **Plugin SDK**          | Frozen SDK, isolated DBs, secrets, lifecycle hooks                       |
 | **Smart DEX Router**    | Compares STON.fi vs DeDust, picks best rate                              |
 | **Vision Analysis**     | Image understanding via utility model                                    |
-| **Scheduled Tasks**     | Cron-like tasks with dependency chains                                   |
+| **Scheduled Tasks**     | One-off tasks, dependency chains, and daily or interval schedules        |
 | **Message Debouncing**  | Batches rapid group messages, DMs stay instant                           |
 | **Daily Logs**          | Auto session summaries, persisted across resets                          |
 | **Multi-Policy Access** | DM/group policies (open, allowlist, admin-only, disabled), per-group     |
