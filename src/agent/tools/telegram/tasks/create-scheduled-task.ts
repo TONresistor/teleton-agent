@@ -57,10 +57,11 @@ interface CreateScheduledTaskParams {
 export const telegramCreateScheduledTaskTool: Tool = {
   name: "telegram_create_scheduled_task",
   description:
-    "Schedule a one-off or recurring task, such as a daily digest or a reminder every few hours. Use recurrence for repeats. Use payload.instructions for a checklist or other multi-step work.",
+    "Schedule a one-off or recurring task. To send fixed text on each occurrence, put the exact text in description and omit payload. Use an agent_task for multi-step work, or a tool_call for a read-only tool.",
   parameters: Type.Object({
     description: Type.String({
-      description: "What the task is about (e.g., 'Check TON price and alert if > $5')",
+      description:
+        "Task description, or the exact message to send for a recurring reminder without a payload.",
     }),
     scheduleInSeconds: Type.Optional(
       Type.Number({
@@ -80,7 +81,7 @@ export const telegramCreateScheduledTaskTool: Tool = {
       Type.String({
         description: `JSON payload defining task execution. Two types:
 
-1. Simple tool call (auto-executed, result fed to you):
+1. Read-only tool call (auto-executed, result fed to you):
    {"type":"tool_call","tool":"ton_get_price","params":{},"condition":"price > 5"}
 
 2. Complex agent task (you execute step-by-step):
@@ -89,7 +90,7 @@ export const telegramCreateScheduledTaskTool: Tool = {
 3. Skip on parent failure (continues even if parent fails):
    {"type":"agent_task","instructions":"Send daily report","skipOnParentFailure":false}
 
-If omitted, task is a simple reminder.`,
+For recurring fixed messages, omit payload and put the exact message text in description. Never use telegram_send_message as a direct tool_call.`,
       })
     ),
     reason: Type.Optional(
@@ -218,8 +219,13 @@ export const telegramCreateScheduledTaskExecutor: ToolExecutor<CreateScheduledTa
               error: 'tool_call payload "params" must be an object',
             };
           }
-          // Note: Tool existence is validated at execution time by the executor.
-          // We can't easily validate here as tool registry isn't in ToolContext.
+          if (context.getToolCategory?.(parsed.tool) !== "data-bearing") {
+            return {
+              success: false,
+              error:
+                "Scheduled tool_call requires a registered read-only tool. For fixed recurring messages, put the message text in description and omit payload. Use agent_task for other actions.",
+            };
+          }
         }
 
         // Validate agent_task payload
@@ -260,6 +266,9 @@ export const telegramCreateScheduledTaskExecutor: ToolExecutor<CreateScheduledTa
     }
 
     if (recurrence) {
+      if (!payload && !description.trim()) {
+        return { success: false, error: "A recurring reminder needs message text in description." };
+      }
       if (!context.senderId || !context.chatId || context.isGroup === undefined) {
         return { success: false, error: "Recurring tasks need the creator and chat context." };
       }

@@ -27,6 +27,8 @@ export interface ToolContext {
   sessionId?: string;
   /** Full config for accessing API key, model, etc. (optional) */
   config?: Config;
+  /** Look up the category of a registered tool when validating deferred invocations. */
+  getToolCategory?: (name: string) => ToolCategory | undefined;
 }
 
 /**

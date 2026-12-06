@@ -190,6 +190,19 @@ export class ScheduledTaskHandler {
         throw new Error("The recurring task's originating chat is no longer allowed");
       }
 
+      if (!task.payload) {
+        const sent = await this.bridge.sendMessage({
+          chatId: originChatId,
+          text: task.description,
+        });
+        if (!Number.isInteger(sent.id) || sent.id <= 0) {
+          throw new Error("Telegram did not confirm delivery of the recurring reminder");
+        }
+        tasks.completeTask(task.id, task.description);
+        log.info({ taskId: task.id, messageId: sent.id }, "Delivered recurring reminder");
+        return;
+      }
+
       const context = {
         bridge: this.bridge,
         db,

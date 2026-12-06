@@ -249,7 +249,8 @@ export class MessagePipeline {
             `- For a repeated task, use recurrence. Use the user's timezone for a daily wall-clock time; ask if it is unclear.\n` +
             `- For a one-off task, use scheduleDate for a specific time or scheduleInSeconds for a delay\n` +
             `- Otherwise, schedule 1 minute from now for immediate execution\n` +
-            `- For simple operations (check a price, send a message), use a tool_call payload\n` +
+            `- For a fixed recurring message, put the exact text in description and omit payload\n` +
+            `- Use a tool_call payload only for read-only operations such as checking a price\n` +
             `- For complex multi-step tasks, use an agent_task payload with detailed instructions\n` +
             `- Always include a reason explaining why this task is being created\n\n` +
             `Task: "${taskDescription}"`;

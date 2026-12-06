@@ -329,7 +329,16 @@ export class ToolRegistry {
     try {
       const validatedArgs = validateToolCall(this.getAll(), toolCall);
 
-      return await this.executeRegistered(toolCall.name, registered, validatedArgs, context);
+      const executorContext =
+        toolCall.name === "telegram_create_scheduled_task"
+          ? { ...context, getToolCategory: (name: string) => this.getToolCategory(name) }
+          : context;
+      return await this.executeRegistered(
+        toolCall.name,
+        registered,
+        validatedArgs,
+        executorContext
+      );
     } catch (error) {
       log.error({ err: error }, `Error executing tool ${toolCall.name}`);
       return {

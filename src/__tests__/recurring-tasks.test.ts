@@ -167,6 +167,74 @@ describe("recurring task lifecycle", () => {
     });
   });
 
+  it("rejects action and unknown tool calls before persisting a schedule", async () => {
+    const registry = new ToolRegistry("user");
+    registerAllTools(registry);
+    const context = {
+      db,
+      chatId: template.originChatId,
+      senderId: 42,
+      isGroup: true,
+      config: { telegram: { admin_ids: [42] } },
+    } as never;
+    const schedule = (tool: string) =>
+      registry.execute(
+        {
+          type: "toolCall",
+          id: "create-test-task",
+          name: "telegram_create_scheduled_task",
+          arguments: {
+            description: "Recurring message",
+            recurrence: interval,
+            payload: JSON.stringify({ type: "tool_call", tool, params: {} }),
+          },
+        },
+        context
+      );
+
+    for (const tool of ["telegram_send_message", "unknown_tool"]) {
+      expect(await schedule(tool)).toMatchObject({
+        success: false,
+        error: expect.stringContaining("read-only"),
+      });
+    }
+    expect(getRecurringTaskStore(db).list()).toHaveLength(0);
+    expect(await schedule("telegram_get_news_feed")).toMatchObject({ success: true });
+    expect(getRecurringTaskStore(db).list()).toHaveLength(1);
+  });
+
+  it("sends fixed reminders directly on every run and fails an unconfirmed delivery", async () => {
+    const store = getRecurringTaskStore(db);
+    const schedule = store.create(
+      { ...template, description: "hello world", payload: undefined },
+      interval
+    );
+    const due = store.nextDue()!;
+    const sendMessage = vi
+      .fn()
+      .mockResolvedValueOnce({ id: 11 })
+      .mockResolvedValueOnce({ id: 12 })
+      .mockResolvedValueOnce({ id: 0 });
+    const processMessage = vi.fn(async () => ({ content: "__SILENT__" }));
+    const handler = new ScheduledTaskHandler(
+      { processMessage } as never,
+      { sendMessage } as never,
+      { telegram: { admin_ids: [42], group_policy: "open" } } as never
+    );
+
+    for (let n = 0; n < 3; n++) await handler.executeRecurring(store.claimDue(due + 60 * n)!);
+
+    expect(processMessage).not.toHaveBeenCalled();
+    expect(sendMessage.mock.calls).toEqual(
+      Array.from({ length: 3 }, () => [{ chatId: "-100123", text: "hello world" }])
+    );
+    expect(store.getRuns(schedule.id)).toMatchObject([
+      { status: "failed", error: expect.stringContaining("did not confirm delivery") },
+      { status: "done", result: "hello world" },
+      { status: "done", result: "hello world" },
+    ]);
+  });
+
   it("lists and cancels only the requesting admin's recurring tasks in the current chat", async () => {
     const store = getRecurringTaskStore(db);
     const own = store.create(template, interval);
