@@ -39,7 +39,8 @@ const BUILTIN_NAMESPACE_RULES: NamespaceRule[] = [
   },
   {
     name: "telegram.scheduling",
-    description: "Create, inspect, send, or delete scheduled Telegram messages and tasks.",
+    description:
+      "Schedule Telegram messages and tasks. List, pause, resume, or cancel recurring tasks and reminders.",
     matches: (name) => name.startsWith("telegram_") && TELEGRAM_SCHEDULE_RE.test(name),
   },
   {

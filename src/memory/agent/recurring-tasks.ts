@@ -4,6 +4,7 @@ import { getTaskStore } from "./tasks.js";
 import { nextOccurrence, type Recurrence } from "./recurrence.js";
 
 type Status = "active" | "paused" | "cancelled";
+type TaskOwner = { senderId: number; chatId: string };
 type TaskTemplate = {
   description: string;
   priority: number;
@@ -70,10 +71,14 @@ class RecurringTaskStore {
     return describe(row);
   }
 
-  list() {
+  list(owner?: TaskOwner) {
+    const filter = owner
+      ? `WHERE json_extract(task_json, '$.originSenderId') = ?
+         AND json_extract(task_json, '$.originChatId') = ? AND status != 'cancelled'`
+      : "";
     const rows = this.db
-      .prepare("SELECT * FROM recurring_tasks ORDER BY status, next_run_at, id")
-      .all() as ScheduleRow[];
+      .prepare(`SELECT * FROM recurring_tasks ${filter} ORDER BY status, next_run_at, id`)
+      .all(...(owner ? [owner.senderId, owner.chatId] : [])) as ScheduleRow[];
     return rows.map(describe);
   }
 
@@ -115,13 +120,19 @@ class RecurringTaskStore {
     );
   }
 
-  setStatus(id: string, status: Status, now = Math.floor(Date.now() / 1000)) {
+  setStatus(id: string, status: Status, owner?: TaskOwner) {
     const row = this.db
       .transaction(() => {
         const current = this.get(id);
         if (!current) return undefined;
+        if (owner) {
+          const task: TaskTemplate = JSON.parse(current.task_json);
+          if (task.originSenderId !== owner.senderId || task.originChatId !== owner.chatId)
+            return undefined;
+        }
         if (current.status === "cancelled" || current.status === status) return current;
 
+        const now = Math.floor(Date.now() / 1000);
         const next =
           status === "active" && current.next_run_at <= now
             ? this.advance(current, now)

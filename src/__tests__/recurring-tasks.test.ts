@@ -7,6 +7,9 @@ import { ensureSchema, runMigrations, setSchemaVersion } from "../memory/schema.
 import { ScheduledTaskHandler } from "../scheduled-tasks.js";
 import { RecurringTaskRunner } from "../recurring-tasks.js";
 import { telegramCreateScheduledTaskExecutor } from "../agent/tools/telegram/tasks/create-scheduled-task.js";
+import { telegramManageScheduledTasksExecutor } from "../agent/tools/telegram/tasks/manage-scheduled-tasks.js";
+import { registerAllTools } from "../agent/tools/register-all.js";
+import { ToolRegistry } from "../agent/tools/registry.js";
 import { createTasksRoutes } from "../webui/routes/tasks.js";
 
 const memory = vi.hoisted(() => ({ db: null as Database.Database | null }));
@@ -126,12 +129,28 @@ describe("recurring task lifecycle", () => {
     ]);
     expect(store.getRuns(schedule.id)?.map((run) => run.status)).toEqual(["done", "done"]);
 
-    store.setStatus(schedule.id, "paused");
+    const manageContext = { db, senderId: 42, chatId: template.originChatId } as never;
+    expect(
+      await telegramManageScheduledTasksExecutor(
+        { action: "pause", taskId: schedule.id },
+        manageContext
+      )
+    ).toMatchObject({
+      success: true,
+      data: { task: { status: "paused" } },
+    });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(processMessage).toHaveBeenCalledTimes(2);
     expect(store.list()[0].nextRunAt).toBeNull();
 
-    store.setStatus(schedule.id, "active");
+    expect(
+      (
+        await telegramManageScheduledTasksExecutor(
+          { action: "resume", taskId: schedule.id },
+          manageContext
+        )
+      ).success
+    ).toBe(true);
     config.telegram.group_policy = "disabled";
     await vi.advanceTimersByTimeAsync(60_000);
     expect(store.getRuns(schedule.id)?.[0]).toMatchObject({
@@ -146,6 +165,42 @@ describe("recurring task lifecycle", () => {
       status: "failed",
       error: expect.stringContaining("authorized"),
     });
+  });
+
+  it("lists and cancels only the requesting admin's recurring tasks in the current chat", async () => {
+    const store = getRecurringTaskStore(db);
+    const own = store.create(template, interval);
+    const otherOwner = store.create({ ...template, originSenderId: 43 }, interval);
+    const otherChat = store.create({ ...template, originChatId: "-100456" }, interval);
+    const context = { db, senderId: 42, chatId: template.originChatId } as never;
+    const manage = telegramManageScheduledTasksExecutor;
+
+    for (const taskId of [otherOwner.id, otherChat.id]) {
+      expect((await manage({ action: "cancel", taskId }, context)).success).toBe(false);
+    }
+    expect(await manage({ action: "list" }, context)).toMatchObject({
+      data: { tasks: [{ id: own.id }] },
+    });
+    expect(await manage({ action: "cancel", taskId: own.id }, context)).toMatchObject({
+      success: true,
+      data: { task: { status: "cancelled", nextRunAt: null } },
+    });
+    expect((await manage({ action: "resume", taskId: own.id }, context)).success).toBe(false);
+    expect(await manage({ action: "list" }, context)).toMatchObject({ data: { tasks: [] } });
+  });
+
+  it("exposes task management to admins in DMs and groups", () => {
+    const registry = new ToolRegistry("user");
+    registerAllTools(registry);
+    const name = "telegram_manage_scheduled_tasks";
+    for (const isGroup of [false, true]) {
+      expect(
+        registry.getForContext(isGroup, null, "123", true, 42).some((tool) => tool.name === name)
+      ).toBe(true);
+      expect(
+        registry.getForContext(isGroup, null, "123", false, 43).some((tool) => tool.name === name)
+      ).toBe(false);
+    }
   });
 
   it("claims once, skips missed runs on restart, and retains the interrupted outcome", () => {
