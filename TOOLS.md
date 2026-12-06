@@ -1,4 +1,4 @@
-# Tools — 137 total
+# Tools — 140 total
 
 ## Telegram — Messaging (15)
 
@@ -20,7 +20,7 @@
 | `telegram_pin_message` | Pin a message in a chat |
 | `telegram_unpin_message` | Unpin a message or all messages |
 
-## Telegram — Chats (12)
+## Telegram — Chats (14)
 
 | Tool | Description |
 |------|-------------|
@@ -28,8 +28,10 @@
 | `telegram_get_history` | Retrieve message history from a chat |
 | `telegram_get_chat_info` | Get detailed info about a chat/group/channel/user |
 | `telegram_mark_as_read` | Mark messages as read |
-| `telegram_join_channel` | Join a channel or group |
+| `telegram_join_channel` | Join a channel or group, or add a channel to News with `forNews` |
 | `telegram_leave_channel` | Leave a channel or group |
+| `telegram_get_news_feed` | Read Added or For You posts from Telegram News |
+| `telegram_set_channel_news` | Add or remove a channel from the News feed |
 | `telegram_create_channel` | Create a new channel or megagroup |
 | `telegram_edit_channel_info` | Edit channel/group title and description |
 | `telegram_invite_to_channel` | Invite users to a channel or group |
@@ -142,12 +144,13 @@
 | `telegram_send_gift_offer` | Send a buy offer on a unique NFT gift |
 | `telegram_resolve_gift_offer` | Accept or decline a gift offer |
 
-## Telegram — Stories & Tasks (2)
+## Telegram — Stories & Tasks (3)
 
 | Tool | Description |
 |------|-------------|
 | `telegram_send_story` | Post a disappearing story |
 | `telegram_create_scheduled_task` | Schedule a one-off task or use `recurrence` for daily or interval runs |
+| `telegram_manage_scheduled_tasks` | List, pause, resume, or cancel your recurring tasks in the current chat |
 
 ## Telegram — Bot (1)
 

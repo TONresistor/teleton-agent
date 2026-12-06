@@ -76,9 +76,9 @@ describe("current product surfaces", () => {
       workspace: workspaceTools.length,
       web: webTools.length,
     }).toEqual({
-      base: 132,
-      telegram: 86,
-      telegramUserMode: 83,
+      base: 135,
+      telegram: 89,
+      telegramUserMode: 86,
       telegramBotMode: 18,
       ton: 15,
       dns: 8,
