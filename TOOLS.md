@@ -1,4 +1,4 @@
-# Tools — 149 total
+# Tools — 152 total
 
 ## Telegram — Messaging (15)
 
@@ -127,7 +127,7 @@
 | `telegram_get_stars_balance` | Get your Stars balance |
 | `telegram_get_stars_transactions` | Get Stars transaction history |
 
-## Telegram — Gifts (13)
+## Telegram — Gifts (16)
 
 | Tool | Description |
 |------|-------------|
@@ -144,6 +144,9 @@
 | `telegram_get_unique_gift_value` | Appraise a unique NFT gift |
 | `telegram_send_gift_offer` | Send a buy offer on a unique NFT gift |
 | `telegram_resolve_gift_offer` | Accept or decline a gift offer |
+| `telegram_buy_onchain_gift` | Buy an on-chain gift within the owner-approved budget. |
+| `telegram_manage_onchain_gift_sale` | Change the price of an on-chain gift sale or cancel it. |
+| `telegram_manage_onchain_gift_offer` | Create, accept, decline or cancel an on-chain gift offer. |
 
 ## Telegram — Wallet (8)
 
