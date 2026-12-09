@@ -1,4 +1,4 @@
-# Tools — 140 total
+# Tools — 149 total
 
 ## Telegram — Messaging (15)
 
@@ -39,7 +39,7 @@
 | `telegram_check_channel_username` | Check if a username is available for a channel |
 | `telegram_set_channel_username` | Set or remove a channel's public username |
 
-## Telegram — Contacts (5)
+## Telegram — Contacts (6)
 
 | Tool | Description |
 |------|-------------|
@@ -48,6 +48,7 @@
 | `telegram_get_common_chats` | Find shared groups/channels with a user |
 | `telegram_block_user` | Block a user |
 | `telegram_get_blocked` | List blocked users |
+| `telegram_get_wallet_address` | Look up the wallet address Telegram publishes for a user. |
 
 ## Telegram — Groups (7)
 
@@ -143,6 +144,21 @@
 | `telegram_get_unique_gift_value` | Appraise a unique NFT gift |
 | `telegram_send_gift_offer` | Send a buy offer on a unique NFT gift |
 | `telegram_resolve_gift_offer` | Accept or decline a gift offer |
+
+## Telegram — Wallet (8)
+
+Requires a linked Telegram Wallet in user mode.
+
+| Tool | Description |
+|------|-------------|
+| `telegram_wallet_get_state` | Read your Telegram Wallet address, public key, raw balance and availability. |
+| `telegram_wallet_get_transactions` | Read paginated Telegram Wallet history. Amounts and fees are raw protocol units. |
+| `telegram_wallet_get_transactions_by_ids` | Look up transactions by their Telegram transaction IDs. |
+| `telegram_wallet_get_transactions_by_hash` | Look up submitted wallet transactions by message hash. |
+| `telegram_wallet_get_nfts` | List NFTs held by your Telegram Wallet. |
+| `telegram_wallet_get_gasless_info` | Read gasless transfer availability, limits and relayer details. |
+| `telegram_wallet_get_existing_balance` | Read the Walt balance indicator and link. |
+| `telegram_wallet_send_transfer` | Submit an owner-approved TON transfer. Check the transaction status before considering another send. |
 
 ## Telegram — Stories & Tasks (3)
 

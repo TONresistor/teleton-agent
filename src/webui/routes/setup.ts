@@ -24,6 +24,7 @@ import {
   getWalletAddress,
   generateWallet,
   importWallet,
+  loadWallet,
   saveWallet,
 } from "../../ton/wallet-service.js";
 import { fetchWithTimeout } from "../../utils/fetch.js";
@@ -200,13 +201,28 @@ export function createSetupRoutes(options?: { keyHash?: string }): Hono {
   app.get("/wallet/status", (c) => {
     const exists = walletExists();
     const address = exists ? getWalletAddress() : undefined;
-    return c.json({ success: true, data: { exists, address } });
+    const wallet = exists ? loadWallet() : null;
+    return c.json({
+      success: true,
+      data: {
+        exists,
+        address,
+        version: wallet?.version,
+        telegramAssociation: wallet?.telegramAssociation,
+      },
+    });
   });
 
   // ── POST /wallet/generate ─────────────────────────────────────────
   app.post("/wallet/generate", async (c) => {
     try {
-      const wallet = await generateWallet();
+      const body = await c.req
+        .json<{ version?: "tg" | "w5r1" }>()
+        .catch(() => ({}) as { version?: "tg" | "w5r1" });
+      const { version = "w5r1" } = body;
+      if (version !== "tg" && version !== "w5r1")
+        return c.json({ success: false, error: "Unsupported wallet type" }, 400);
+      const wallet = await generateWallet(version);
       saveWallet(wallet);
       log.info("New TON wallet generated via setup UI");
       return c.json({
@@ -221,13 +237,22 @@ export function createSetupRoutes(options?: { keyHash?: string }): Hono {
   // ── POST /wallet/import ───────────────────────────────────────────
   app.post("/wallet/import", async (c) => {
     try {
-      const body = await c.req.json<{ mnemonic: string }>();
-      const words = body.mnemonic.trim().split(/\s+/);
-      if (words.length !== 24) {
-        return c.json({ success: false, error: `Expected 24 words, got ${words.length}` }, 400);
+      const { mnemonic, version = "w5r1" } = await c.req.json<{
+        mnemonic: string;
+        version?: "tg" | "w5r1";
+      }>();
+      if (version !== "tg" && version !== "w5r1")
+        return c.json({ success: false, error: "Unsupported wallet type" }, 400);
+      const words = mnemonic.trim().split(/\s+/);
+      if (words.length !== 24 && !(version === "tg" && words.length === 12)) {
+        const expected = version === "tg" ? "12 or 24" : "24";
+        return c.json(
+          { success: false, error: `Expected ${expected} words, got ${words.length}` },
+          400
+        );
       }
 
-      const wallet = await importWallet(words);
+      const wallet = await importWallet(words, version);
       saveWallet(wallet);
       log.info("TON wallet imported via setup UI");
       return c.json({ success: true, data: { address: wallet.address } });

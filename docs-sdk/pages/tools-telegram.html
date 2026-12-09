@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Telegram Tools - Teleton Agent Documentation</title>
-    <meta name="description" content="Complete reference for all 89 Telegram tools: messaging, chats, contacts, groups, media, memory, interactive, folders, profile, stickers, Stars, and gifts.">
+    <meta name="description" content="Complete reference for all 98 Telegram tools: messaging, chats, contacts, groups, media, memory, interactive, folders, profile, stickers, Stars, and gifts.">
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link href="https://cdn.jsdelivr.net/npm/geist@1.3.1/dist/fonts/geist-sans/style.min.css" rel="stylesheet">
@@ -29,7 +29,7 @@
         <aside class="sidebar" id="sidebar"><nav class="sidebar-nav">
             <div class="nav-section"><div class="nav-section-title">Start Here</div><ul class="nav-list"><div class="nav-list-inner"><li><a href="/index.html" class="nav-link">Introduction</a></li><li><a href="installation.html" class="nav-link">Installation</a></li><li><a href="quickstart.html" class="nav-link">Quick Start</a></li><li><a href="configuration.html" class="nav-link">Configuration</a></li></div></ul></div>
 <div class="nav-section"><div class="nav-section-title">Understand</div><ul class="nav-list"><div class="nav-list-inner"><li><a href="architecture.html" class="nav-link">Architecture</a></li><li><a href="agentic-loop.html" class="nav-link">Agentic Loop</a></li><li><a href="memory-system.html" class="nav-link">Memory System</a></li><li><a href="security.html" class="nav-link">Security</a></li></div></ul></div>
-<div class="nav-section"><div class="nav-section-title">Tools</div><ul class="nav-list"><div class="nav-list-inner"><li><a href="tools-telegram.html" class="nav-link active">Telegram (89)</a></li><li><a href="tools-ton.html" class="nav-link">TON Blockchain (15)</a></li><li><a href="tools-dex.html" class="nav-link">DEX Trading (10)</a></li><li><a href="tools-dns.html" class="nav-link">DNS &amp; Domains (8)</a></li><li><a href="tools-other.html" class="nav-link">Utilities</a></li></div></ul></div>
+<div class="nav-section"><div class="nav-section-title">Tools</div><ul class="nav-list"><div class="nav-list-inner"><li><a href="tools-telegram.html" class="nav-link active">Telegram (98)</a></li><li><a href="tools-ton.html" class="nav-link">TON Blockchain (15)</a></li><li><a href="tools-dex.html" class="nav-link">DEX Trading (10)</a></li><li><a href="tools-dns.html" class="nav-link">DNS &amp; Domains (8)</a></li><li><a href="tools-other.html" class="nav-link">Utilities</a></li></div></ul></div>
 <div class="nav-section"><div class="nav-section-title">Build Plugins</div><ul class="nav-list"><div class="nav-list-inner"><li><a href="plugin-sdk.html" class="nav-link">Plugin SDK</a></li></div></ul></div>
 <div class="nav-section"><div class="nav-section-title">SDK Reference</div><ul class="nav-list"><div class="nav-list-inner"><li><a href="sdk-overview.html" class="nav-link">Overview</a></li><li><a href="sdk-ton.html" class="nav-link">TON Blockchain</a></li><li><a href="sdk-dex.html" class="nav-link">DEX Trading</a></li><li><a href="sdk-dns.html" class="nav-link">DNS &amp; Domains</a></li><li><a href="sdk-telegram.html" class="nav-link">Telegram</a></li><li><a href="sdk-bot.html" class="nav-link">Bot SDK</a></li><li><a href="sdk-utilities.html" class="nav-link">Utilities</a></li><li><a href="sdk-errors.html" class="nav-link">Error Handling</a></li><li><a href="tutorial-payment-bot.html" class="nav-link">Tutorial: Payment Bot</a></li><li><a href="tutorial-dex-bot.html" class="nav-link">Tutorial: DEX Bot</a></li><li><a href="tutorial-inline-bot.html" class="nav-link">Tutorial: Inline Bot</a></li></div></ul></div>
 <div class="nav-section"><div class="nav-section-title">Deploy &amp; Manage</div><ul class="nav-list"><div class="nav-list-inner"><li><a href="deploy-docker.html" class="nav-link">Docker</a></li><li><a href="cli-reference.html" class="nav-link">CLI Reference</a></li></div></ul></div>
@@ -37,7 +37,7 @@
         <main class="main"><article class="content">
 
             <h1>Telegram Tools</h1>
-            <p class="lead">89 tools covering messaging, chats, contacts, groups, media, memory, interactive features, folders, profile, stickers, Stars, and gifts. Tools marked <strong>user</strong> require userbot mode; <strong>bot</strong> requires bot mode.</p>
+            <p class="lead">98 tools covering messaging, chats, contacts, groups, media, memory, interactive features, folders, profile, stickers, Stars, and gifts. Tools marked <strong>user</strong> require userbot mode; <strong>bot</strong> requires bot mode.</p>
 
             <section class="section" id="messaging">
                 <h2>Messaging (16)</h2>
@@ -376,7 +376,7 @@
             </section>
 
             <section class="section" id="contacts">
-                <h2>Contacts (5)</h2>
+                <h2>Contacts (6)</h2>
 
                 <h3 id="telegram_get_user_info"><code>telegram_get_user_info</code> <small>user</small></h3>
                 <p>Inspect a user profile by username or ID. Returns name, username, bio, and mutual contact status.</p>
@@ -420,6 +420,15 @@
                     <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
                     <tbody>
                         <tr><td><code>limit</code></td><td>number?</td><td>Max results (default: 20)</td></tr>
+                    </tbody>
+                </table></div>
+
+                <h3 id="telegram_get_wallet_address"><code>telegram_get_wallet_address</code> <small>user</small></h3>
+                <p>Look up the wallet address Telegram publishes for a user.</p>
+                <div class="table-wrapper"><table>
+                    <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>user</code></td><td>string</td><td>Telegram user ID or @username. Channels and groups are not supported.</td></tr>
                     </tbody>
                 </table></div>
             </section>
@@ -945,6 +954,75 @@
                     <tbody>
                         <tr><td><code>offerId</code></td><td>string</td><td>Offer ID to resolve</td></tr>
                         <tr><td><code>accept</code></td><td>boolean</td><td><code>true</code> to accept, <code>false</code> to decline</td></tr>
+                    </tbody>
+                </table></div>
+
+            </section>
+
+            <section class="section" id="wallet">
+                <h2>Wallet (8)</h2>
+                <p>Requires a linked Telegram Wallet in user mode.</p>
+
+                <h3 id="telegram_wallet_get_state"><code>telegram_wallet_get_state</code> <small>user · admin</small></h3>
+                <p>Read your Telegram Wallet address, public key, raw balance and availability.</p>
+                <p><em>No parameters.</em></p>
+
+                <h3 id="telegram_wallet_get_transactions"><code>telegram_wallet_get_transactions</code> <small>user · admin</small></h3>
+                <p>Read paginated Telegram Wallet history. Amounts and fees are raw protocol units.</p>
+                <div class="table-wrapper"><table>
+                    <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>offset</code></td><td>string?</td><td>Pagination cursor</td></tr>
+                        <tr><td><code>limit</code></td><td>number?</td><td>Maximum results to return</td></tr>
+                        <tr><td><code>inbound</code></td><td>boolean?</td><td>Include incoming transactions</td></tr>
+                        <tr><td><code>outbound</code></td><td>boolean?</td><td>Include outgoing transactions</td></tr>
+                    </tbody>
+                </table></div>
+
+                <h3 id="telegram_wallet_get_transactions_by_ids"><code>telegram_wallet_get_transactions_by_ids</code> <small>user · admin</small></h3>
+                <p>Look up transactions by their Telegram transaction IDs.</p>
+                <div class="table-wrapper"><table>
+                    <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>ids</code></td><td>string[]</td><td>Telegram transaction IDs</td></tr>
+                    </tbody>
+                </table></div>
+
+                <h3 id="telegram_wallet_get_transactions_by_hash"><code>telegram_wallet_get_transactions_by_hash</code> <small>user · admin</small></h3>
+                <p>Look up submitted wallet transactions by message hash.</p>
+                <div class="table-wrapper"><table>
+                    <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>hashes</code></td><td>string[]</td><td>Message hashes</td></tr>
+                    </tbody>
+                </table></div>
+
+                <h3 id="telegram_wallet_get_nfts"><code>telegram_wallet_get_nfts</code> <small>user · admin</small></h3>
+                <p>List NFTs held by your Telegram Wallet.</p>
+                <div class="table-wrapper"><table>
+                    <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>offset</code></td><td>string?</td><td>Pagination cursor</td></tr>
+                        <tr><td><code>limit</code></td><td>number?</td><td>Maximum results to return</td></tr>
+                    </tbody>
+                </table></div>
+
+                <h3 id="telegram_wallet_get_gasless_info"><code>telegram_wallet_get_gasless_info</code> <small>user · admin</small></h3>
+                <p>Read gasless transfer availability, limits and relayer details.</p>
+                <p><em>No parameters.</em></p>
+
+                <h3 id="telegram_wallet_get_existing_balance"><code>telegram_wallet_get_existing_balance</code> <small>user · admin</small></h3>
+                <p>Read the Walt balance indicator and link.</p>
+                <p><em>No parameters.</em></p>
+
+                <h3 id="telegram_wallet_send_transfer"><code>telegram_wallet_send_transfer</code> <small>user · admin</small></h3>
+                <p>Submit an owner-approved TON transfer. Check the transaction status before considering another send.</p>
+                <div class="table-wrapper"><table>
+                    <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>to</code></td><td>string</td><td>Exact TON address, Telegram user ID or @username</td></tr>
+                        <tr><td><code>amount</code></td><td>string</td><td>Amount in human TON/GRAM units as an exact decimal string, e.g. '0.1'</td></tr>
+                        <tr><td><code>comment</code></td><td>string?</td><td>Optional transfer comment</td></tr>
                     </tbody>
                 </table></div>
             </section>

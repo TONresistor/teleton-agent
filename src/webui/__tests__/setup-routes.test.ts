@@ -532,19 +532,23 @@ describe("Setup API Routes", () => {
   // ── POST /wallet/generate ───────────────────────────────────────────────
 
   describe("POST /wallet/generate", () => {
-    it("generates and saves a new wallet", async () => {
+    it.each([
+      [{}, "w5r1"],
+      [{ version: "tg" }, "tg"],
+    ])("generates and saves a new wallet for %j", async (body, version) => {
       const mockWallet = {
         address: "UQB...new",
         mnemonic: Array(24).fill("word"),
       };
       (generateWallet as Mock).mockResolvedValue(mockWallet);
 
-      const res = await post(app, "/wallet/generate", {});
+      const res = await post(app, "/wallet/generate", body);
       expect(res.status).toBe(200);
       const data = await res.json();
       expect(data.success).toBe(true);
       expect(data.data.address).toBe("UQB...new");
       expect(data.data.mnemonic).toHaveLength(24);
+      expect(generateWallet).toHaveBeenCalledWith(version);
       expect(saveWallet).toHaveBeenCalledWith(mockWallet);
     });
 
@@ -562,16 +566,21 @@ describe("Setup API Routes", () => {
   // ── POST /wallet/import ─────────────────────────────────────────────────
 
   describe("POST /wallet/import", () => {
-    it("imports a valid 24-word mnemonic", async () => {
-      const words = Array(24).fill("abandon");
+    it.each([
+      [24, undefined, "w5r1"],
+      [12, "tg", "tg"],
+      [24, "tg", "tg"],
+    ])("imports a %i-word mnemonic with wallet type %s", async (count, version, expected) => {
+      const words = Array(count).fill("abandon");
       const mockWallet = { address: "UQB...imported" };
       (importWallet as Mock).mockResolvedValue(mockWallet);
 
-      const res = await post(app, "/wallet/import", { mnemonic: words.join(" ") });
+      const res = await post(app, "/wallet/import", { mnemonic: words.join(" "), version });
       expect(res.status).toBe(200);
       const data = await res.json();
       expect(data.success).toBe(true);
       expect(data.data.address).toBe("UQB...imported");
+      expect(importWallet).toHaveBeenCalledWith(words, expected);
       expect(saveWallet).toHaveBeenCalledWith(mockWallet);
     });
 

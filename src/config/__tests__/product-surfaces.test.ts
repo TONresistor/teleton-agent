@@ -76,9 +76,9 @@ describe("current product surfaces", () => {
       workspace: workspaceTools.length,
       web: webTools.length,
     }).toEqual({
-      base: 135,
-      telegram: 89,
-      telegramUserMode: 86,
+      base: 144,
+      telegram: 98,
+      telegramUserMode: 95,
       telegramBotMode: 18,
       ton: 15,
       dns: 8,
@@ -91,7 +91,7 @@ describe("current product surfaces", () => {
 
     const readme = readFileSync(join(ROOT, "README.md"), "utf8");
     expect(readme).toContain(`${baseToolCount} always-registered tools`);
-    expect(readme).toContain(`| Telegram      | ${telegramTools.length}    |`);
+    expect(readme).toMatch(new RegExp(`\\| Telegram +\\| ${telegramTools.length} +\\|`));
     expect(readme).not.toContain("129+");
     expect(readme).toContain("TypeScript-5.9");
     expect(readFileSync(join(ROOT, "GETTING_STARTED.md"), "utf8")).toContain(
