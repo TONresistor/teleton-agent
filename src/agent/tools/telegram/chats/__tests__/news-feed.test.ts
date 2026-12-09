@@ -151,6 +151,33 @@ describe("telegram_get_news_feed", () => {
     expect(result).toMatchObject({ success: false, error: expect.stringContaining("no cursor") });
     expect(invoke).not.toHaveBeenCalled();
   });
+
+  it("passes the trimmed search query to Telegram in For You mode", async () => {
+    invoke.mockResolvedValue(new Api.feed.ForYouFeed({ items: [], chats: [], users: [] }));
+
+    const result = await telegramGetNewsFeedExecutor(
+      { feed: "for_you", query: "  TON  ", limit: 3 },
+      context
+    );
+
+    const [request] = invoke.mock.calls[0];
+    expect(request).toBeInstanceOf(Api.feed.GetForYou);
+    expect(request).toMatchObject({ limit: 3, query: "TON" });
+    expect(result).toMatchObject({
+      success: true,
+      data: { posts: [], count: 0, nextCursor: null },
+    });
+  });
+
+  it("rejects a search query in the default Added feed before calling Telegram", async () => {
+    const result = await telegramGetNewsFeedExecutor({ query: "TON" }, context);
+
+    expect(result).toMatchObject({
+      success: false,
+      error: 'Use feed="for_you" to search with query.',
+    });
+    expect(invoke).not.toHaveBeenCalled();
+  });
 });
 
 describe("telegram_set_channel_news", () => {

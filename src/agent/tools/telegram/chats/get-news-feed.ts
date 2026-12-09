@@ -32,6 +32,7 @@ const parameters = Type.Object({
     })
   ),
   cursor: Type.Optional(cursorSchema),
+  query: Type.Optional(Type.String({ description: "Search text for the For You feed only." })),
 });
 
 type FeedCursor = Static<typeof cursorSchema>;
@@ -50,16 +51,20 @@ function compareFeedPositions(left: FeedCursor, right: FeedCursor): number {
 export const telegramGetNewsFeedTool: Tool = {
   name: "telegram_get_news_feed",
   description:
-    "Read or summarize Telegram News (fil Telegram, fil d’actualité) with source links. Defaults to Added, the account's selected channels. Choose For You for Telegram's recommended posts.",
+    "Read or summarize Telegram News (fil Telegram, fil d’actualité) with source links. Defaults to Added, the account's selected channels. Choose For You to read Telegram's recommendations or search them by query.",
   category: "data-bearing",
   parameters,
 };
 
 export const telegramGetNewsFeedExecutor: ToolExecutor<Static<typeof parameters>> = async (
-  { feed = "added", limit = 20, cursor },
+  { feed = "added", limit = 20, cursor, query },
   context
 ) => {
   try {
+    const searchQuery = query?.trim() || undefined;
+    if (feed === "added" && searchQuery) {
+      return { success: false, error: 'Use feed="for_you" to search with query.' };
+    }
     if (feed === "for_you" && cursor) {
       return { success: false, error: "For You takes no cursor. Request a new batch without one." };
     }
@@ -73,7 +78,7 @@ export const telegramGetNewsFeedExecutor: ToolExecutor<Static<typeof parameters>
     const client = getClient(context.bridge);
     const response =
       feed === "for_you"
-        ? await client.invoke(new Api.feed.GetForYou({ limit }))
+        ? await client.invoke(new Api.feed.GetForYou({ limit, query: searchQuery }))
         : await client.invoke(
             new Api.feed.GetFeed({
               filterId: 0,

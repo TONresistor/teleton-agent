@@ -30,7 +30,7 @@
 | `telegram_mark_as_read` | Mark messages as read |
 | `telegram_join_channel` | Join a channel or group, or add a channel to News with `forNews` |
 | `telegram_leave_channel` | Leave a channel or group |
-| `telegram_get_news_feed` | Read Added or For You posts from Telegram News |
+| `telegram_get_news_feed` | Read Telegram News or search the For You feed with `query` |
 | `telegram_set_channel_news` | Add or remove a channel from the News feed |
 | `telegram_create_channel` | Create a new channel or megagroup |
 | `telegram_edit_channel_info` | Edit channel/group title and description |

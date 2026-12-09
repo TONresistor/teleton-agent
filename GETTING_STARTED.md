@@ -173,7 +173,7 @@ Teleton has **135 always-registered tools**, plus 5 optional system tools:
 
 | Category | Count | Highlights |
 |----------|-------|------------|
-| **Telegram** | 89 | Messaging, media, chats, groups, polls, stickers, gifts, stars, stories, contacts, folders, profile, memory, tasks |
+| **Telegram** | 89 | Messaging, media, chats, groups, News search, polls, stickers, gifts, stars, stories, contacts, folders, profile, memory, tasks |
 | **TON & Jettons** | 15 | W5R1 wallet, send/receive TON & jettons, balances, prices, holders, history, charts, NFTs, DEX quotes |
 | **STON.fi DEX** | 5 | Swap, quote, search, trending tokens, liquidity pools |
 | **DeDust DEX** | 5 | Swap, quote, pools, prices, token info |

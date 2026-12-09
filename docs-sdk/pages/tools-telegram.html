@@ -292,13 +292,14 @@
                 </table></div>
 
                 <h3 id="telegram_get_news_feed"><code>telegram_get_news_feed</code> <small>user · admin</small></h3>
-                <p>Read posts and source links from Telegram News.</p>
+                <p>Read posts and source links from Telegram News or search the For You feed.</p>
                 <div class="table-wrapper"><table>
                     <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
                     <tbody>
                         <tr><td><code>feed</code></td><td>string?</td><td><code>added</code> (default) or <code>for_you</code></td></tr>
                         <tr><td><code>limit</code></td><td>number?</td><td>Number of feed items (default: 20, max: 50)</td></tr>
                         <tr><td><code>cursor</code></td><td>object?</td><td>Previous <code>nextCursor</code> for older Added posts</td></tr>
+                        <tr><td><code>query</code></td><td>string?</td><td>Search text for <code>for_you</code> only</td></tr>
                     </tbody>
                 </table></div>
 

@@ -110,6 +110,17 @@ describe("current product surfaces", () => {
     expect(documented).toEqual(registered);
   });
 
+  it("documents the optional For You search parameter in the Telegram catalog", () => {
+    const source = readFileSync(join(ROOT, "docs-sdk/pages/tools-telegram.html"), "utf8");
+    const [, section] = source.split('<h3 id="telegram_get_news_feed">');
+    const tool = telegramTools.find((entry) => entry.tool.name === "telegram_get_news_feed");
+
+    expect(tool?.tool.parameters.properties.query).toMatchObject({ type: "string" });
+    expect(section?.split("<h3")[0]).toContain(
+      "<code>query</code></td><td>string?</td><td>Search text for <code>for_you</code> only"
+    );
+  });
+
   it("does not advertise the removed deals module or dead strategy command", () => {
     for (const relativePath of CURRENT_PRODUCT_PATHS) {
       const source = readFileSync(join(ROOT, relativePath), "utf8");
