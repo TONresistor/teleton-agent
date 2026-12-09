@@ -48,9 +48,11 @@ export const jettonInfoExecutor: ToolExecutor<JettonInfoParams> = async (
     const data = await response.json();
     const metadata = data.metadata || {};
 
-    const decimals = parseInt(metadata.decimals || "9");
+    const parsedDecimals = Number.parseInt(metadata.decimals || "9", 10);
+    const decimals =
+      Number.isSafeInteger(parsedDecimals) && parsedDecimals >= 0 ? parsedDecimals : 9;
     const totalSupplyRaw = BigInt(data.total_supply || "0");
-    const divisor = BigInt(10 ** decimals);
+    const divisor = 10n ** BigInt(decimals);
     const totalSupplyWhole = totalSupplyRaw / divisor;
     const totalSupplyFormatted = formatLargeNumber(Number(totalSupplyWhole));
 
