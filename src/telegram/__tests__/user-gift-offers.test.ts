@@ -93,7 +93,7 @@ describe("gift offer service messages", () => {
       expect.objectContaining({
         chatId: "42",
         senderId: 42,
-        text: `[On-chain Gift Offer]\nGift: "Plush" (slug: Plush-1)\nOffer: 1.500000001 TON\nExpires: ${new Date(expiresAt * 1000).toISOString()}\nStatus: ${status}`,
+        text: `[On-chain Gift Offer]\nGift: "Plush" (slug: Plush-1)\nOffer: 1.500000001 GRAM\nExpires: ${new Date(expiresAt * 1000).toISOString()}\nStatus: ${status}`,
       })
     );
   });
@@ -124,7 +124,7 @@ describe("gift offer service messages", () => {
       addServiceMessageHandler.mockClear();
       const handler = await receive(action);
       expect(handler).toHaveBeenCalledWith(
-        expect.objectContaining({ text: expect.stringContaining("1.25 TON") })
+        expect.objectContaining({ text: expect.stringContaining("1.25 GRAM") })
       );
     }
   });

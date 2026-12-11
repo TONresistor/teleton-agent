@@ -36,7 +36,7 @@ export const journalQueryTool: Tool = {
       )
     ),
     asset: Type.Optional(
-      Type.String({ description: "Filter by asset (e.g., 'TON', 'USDT', 'Deluxe Heart')" })
+      Type.String({ description: "Filter by asset (e.g., 'USDT', 'Deluxe Heart')" })
     ),
     outcome: Type.Optional(
       Type.Union(
@@ -95,7 +95,7 @@ export const journalQueryExecutor: ToolExecutor<JournalQueryParams> = async (par
         ``,
         `Trades: ${pnl.trades_count} (${pnl.profit_count} wins, ${pnl.loss_count} losses)`,
         `Win Rate: ${pnl.win_rate.toFixed(1)}%`,
-        `Total P&L: ${pnl.total_pnl >= 0 ? "+" : ""}${pnl.total_pnl.toFixed(2)} TON`,
+        `Total P&L: ${pnl.total_pnl >= 0 ? "+" : ""}${pnl.total_pnl.toFixed(2)} GRAM`,
         ``,
         `---`,
         ``,
@@ -122,7 +122,7 @@ export const journalQueryExecutor: ToolExecutor<JournalQueryParams> = async (par
     }
 
     if (entry.price_ton) {
-      lines.push(`  Price: ${entry.price_ton} TON`);
+      lines.push(`  Price: ${entry.price_ton} GRAM`);
     }
 
     if (entry.counterparty) {
@@ -136,7 +136,7 @@ export const journalQueryExecutor: ToolExecutor<JournalQueryParams> = async (par
     if (entry.pnl_ton !== null && entry.pnl_ton !== undefined) {
       const sign = entry.pnl_ton >= 0 ? "+" : "";
       lines.push(
-        `  P&L: ${sign}${entry.pnl_ton.toFixed(2)} TON (${sign}${entry.pnl_pct?.toFixed(1) ?? "?"}%)`
+        `  P&L: ${sign}${entry.pnl_ton.toFixed(2)} GRAM (${sign}${entry.pnl_pct?.toFixed(1) ?? "?"}%)`
       );
     }
 

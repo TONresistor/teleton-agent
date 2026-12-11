@@ -28,7 +28,7 @@ interface JettonBalance {
 export const jettonBalancesTool: Tool = {
   name: "jetton_balances",
   description:
-    "List all jetton token balances in your wallet. Returns address, symbol, and balance for each token. Filters out blacklisted/scam tokens. For TON balance, use ton_get_balance.",
+    "List all jetton token balances in your wallet. Returns address, symbol, and balance for each token. Filters out blacklisted/scam tokens. An empty list says nothing about the GRAM balance. For GRAM, use ton_get_balance or telegram_wallet_get_state for Telegram Wallet.",
   parameters: Type.Object({}),
   category: "data-bearing",
 };

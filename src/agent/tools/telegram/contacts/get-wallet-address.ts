@@ -12,7 +12,7 @@ interface GetWalletAddressParams {
 export const telegramGetWalletAddressTool: Tool = {
   name: "telegram_get_wallet_address",
   description:
-    'Resolve the Telegram wallet address of a user. For "send me" or "envoie-moi", pass user="requester" to look up the person making the request without asking them for an address. Returns available=false if Telegram has no address for the user. Does not send funds.',
+    'Find the wallet address linked to a Telegram user. Resolve a GRAM transfer recipient by @username, Telegram user ID, or "requester" for the sender of the current message. Returns available=false if Telegram has no linked address for that user.',
   category: "data-bearing",
   parameters: Type.Object({
     user: Type.String({

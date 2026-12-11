@@ -75,7 +75,7 @@ export const stonfiTrendingExecutor: ToolExecutor<JettonTrendingParams> = async 
     // Filter and sort by popularity
     const trending = assets
       .filter((a: StonfiAsset) => {
-        // Skip blacklisted, deprecated, and native TON
+        // Skip blacklisted, deprecated, and GRAM
         if (a.blacklisted || a.deprecated || a.kind === "Ton") return false;
         // Must have some popularity
         if (!a.popularity_index || a.popularity_index <= 0) return false;

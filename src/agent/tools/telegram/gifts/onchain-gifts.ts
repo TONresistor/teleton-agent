@@ -7,7 +7,7 @@ import { getErrorMessage } from "../../../../utils/errors.js";
 
 const ton = Type.String({
   pattern: "^\\d+(?:\\.\\d{1,9})?$",
-  description: "Exact TON/GRAM decimal amount",
+  description: "Exact GRAM decimal amount",
 });
 const slug = Type.String({
   pattern: "^[A-Za-z0-9]+-\\d+$",
@@ -16,7 +16,7 @@ const slug = Type.String({
 const budget = Type.String({
   ...ton,
   description:
-    "Owner-approved maximum total TON/GRAM, including estimated network fees. Actual network fees may differ from the estimate.",
+    "Owner-approved maximum total GRAM, including estimated network fees. Actual network fees may differ from the estimate.",
 });
 const instructions =
   "Confirm the gift, action, amount and total budget with the owner. Submitted or unknown transactions must never be automatically retried. Check completion with telegram_wallet_get_transactions_by_hash. If unlocking requires 2FA, follow the private backend request without asking for secrets as an AI.";

@@ -158,7 +158,7 @@ describe("jetton analytics SDK", () => {
       symbol: "JET",
       name: "Jetton",
       currentPrice: "$2.500000",
-      currentPriceTON: "1.250000 TON",
+      currentPriceTON: "1.250000 GRAM",
       changes: { "24h": "+1%", "7d": "+2%", "30d": "+3%" },
       volume24h: "$1,234",
       fdv: "$5,000",

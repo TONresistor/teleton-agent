@@ -18,16 +18,16 @@ interface DedustQuoteParams {
 export const dedustQuoteTool: Tool = {
   name: "dedust_quote",
   description:
-    "Get a price quote for a token swap on DeDust DEX without executing it. Use 'ton' for TON or jetton master address.",
+    "Get a price quote for a token swap on DeDust DEX without executing it. Use 'ton' for GRAM or jetton master address.",
   category: "data-bearing",
   parameters: Type.Object({
     from_asset: Type.String({
       description:
-        "Source asset: 'ton' for native TON, or jetton master address (EQ... format). Always pass 'ton' as a string, never an address.",
+        "Source asset: 'ton' for GRAM, or jetton master address (EQ... format). Always pass 'ton' as a string, never an address.",
     }),
     to_asset: Type.String({
       description:
-        "Destination asset: 'ton' for native TON, or jetton master address (EQ... format). Always pass 'ton' as a string, never an address.",
+        "Destination asset: 'ton' for GRAM, or jetton master address (EQ... format). Always pass 'ton' as a string, never an address.",
     }),
     amount: Type.Number({
       description: "Amount to swap in human-readable units",
@@ -108,8 +108,8 @@ export const dedustQuoteExecutor: ToolExecutor<DedustQuoteParams> = async (
     const feeAmount = fromUnits(tradeFee, toDecimals);
 
     // Build quote response
-    const fromSymbol = isTonInput ? "TON" : "Token";
-    const toSymbol = isTonOutput ? "TON" : "Token";
+    const fromSymbol = isTonInput ? "GRAM" : "Token";
+    const toSymbol = isTonOutput ? "GRAM" : "Token";
 
     const quote = {
       dex: "DeDust",

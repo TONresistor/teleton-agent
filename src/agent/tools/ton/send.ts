@@ -15,14 +15,14 @@ interface SendParams {
 export const tonSendTool: Tool = {
   name: "ton_send",
   description:
-    "Transfer TON to a recipient address. Amount in TON (not nanoTON). ALWAYS confirm the exact amount and destination with the owner before executing. Never guess addresses. For sending jetton tokens, use jetton_send.",
+    "Transfer GRAM to a recipient address. Amount in GRAM. ALWAYS confirm the exact amount and destination with the owner before executing. Never guess addresses. For sending jetton tokens, use jetton_send.",
   parameters: Type.Object({
     to: Type.String({
       description:
         "Recipient TON address (EQ... or UQ... format). Must be a real, valid address — do not fabricate.",
     }),
     amount: Type.Number({
-      description: "Amount to send in TON (e.g., 1.5 for 1.5 TON)",
+      description: "Amount to send in GRAM (e.g., 1.5 for 1.5 GRAM)",
       minimum: 0.001,
     }),
     comment: Type.Optional(
@@ -63,7 +63,7 @@ export const tonSendExecutor: ToolExecutor<SendParams> = async (
       return {
         success: false,
         error:
-          "TON transfer failed or could not be confirmed on-chain — check wallet balance and node connectivity.",
+          "GRAM transfer failed or could not be confirmed on-chain — check wallet balance and node connectivity.",
       };
     }
 
@@ -75,7 +75,7 @@ export const tonSendExecutor: ToolExecutor<SendParams> = async (
         comment: comment || null,
         from: walletData.address,
         txHash: result.hash,
-        message: `Sent ${amount} TON to ${to}${comment ? ` (${comment})` : ""} — tx ${result.hash}`,
+        message: `Sent ${amount} GRAM to ${to}${comment ? ` (${comment})` : ""} — tx ${result.hash}`,
       },
     };
   } catch (error) {

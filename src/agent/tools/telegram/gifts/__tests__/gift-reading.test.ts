@@ -252,7 +252,7 @@ describe("gift resale prices", () => {
           displayAmount: "9007199254740993.000000001",
           isTon: false,
         },
-        { amount: "1250000000", currency: "TON", displayAmount: "1.25", isTon: true },
+        { amount: "1250000000", currency: "GRAM", displayAmount: "1.25", isTon: true },
       ],
       onchainSale: true,
       fixedSale: true,

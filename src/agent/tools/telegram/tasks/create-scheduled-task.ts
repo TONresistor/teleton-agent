@@ -33,7 +33,7 @@ interface CreateScheduledTaskParams {
  *
  * 1. Simple tool call (auto-executed):
  *    {
- *      description: "Check TON price",
+ *      description: "Check GRAM price",
  *      scheduleDate: "2024-12-25T10:00:00Z",
  *      payload: '{"type":"tool_call","tool":"ton_get_price","params":{},"condition":"price > 5"}',
  *      reason: "Monitor for trading opportunity"
@@ -43,7 +43,7 @@ interface CreateScheduledTaskParams {
  *    {
  *      description: "Trade if conditions met",
  *      scheduleDate: "2024-12-25T15:00:00Z",
- *      payload: '{"type":"agent_task","instructions":"1. Check TON price\\n2. If > $5, swap 50 TON to USDT","context":{"maxAmount":50}}',
+ *      payload: '{"type":"agent_task","instructions":"1. Check GRAM price\\n2. If > $5, swap 50 GRAM to USDT","context":{"maxAmount":50}}',
  *      reason: "Automated trading strategy"
  *    }
  *
@@ -85,7 +85,7 @@ export const telegramCreateScheduledTaskTool: Tool = {
    {"type":"tool_call","tool":"ton_get_price","params":{},"condition":"price > 5"}
 
 2. Complex agent task (you execute step-by-step):
-   {"type":"agent_task","instructions":"1. Check price\\n2. If > $5, swap 50 TON","context":{"chatId":"123"}}
+   {"type":"agent_task","instructions":"1. Check price\\n2. If > $5, swap 50 GRAM","context":{"chatId":"123"}}
 
 3. Skip on parent failure (continues even if parent fails):
    {"type":"agent_task","instructions":"Send daily report","skipOnParentFailure":false}

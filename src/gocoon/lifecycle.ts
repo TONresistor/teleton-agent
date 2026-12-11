@@ -76,7 +76,7 @@ const COCOON_CLIENT_OPS = new Set([
 // "no channel" and drain the liquid wallet while leaving the stake locked.
 class ChannelNotFoundError extends Error {}
 
-// Add TON to the open channel. The runner must be active (reads client_sc from /jsonstats).
+// Add GRAM to the open channel. The runner must be active (reads client_sc from /jsonstats).
 export async function topup(
   amountTon: string,
   port: number = GOCOON_DEFAULT_PORT,
@@ -84,7 +84,7 @@ export async function topup(
 ): Promise<void> {
   const nano = tonToNano(amountTon);
   const clientSC = await fetchClientSC(port);
-  log.info(`Topping up channel with ${amountTon} TON (${nano} nanoTON)`);
+  log.info(`Topping up channel with ${amountTon} GRAM (${nano} nanoGRAM)`);
   await streamGocoon(["channel", "topup", "--amount", nano, "--client-sc", clientSC], onLine);
 }
 
@@ -124,10 +124,10 @@ export async function withdrawAll(
     } else {
       // A transient lookup failure (tonapi rate-limit/5xx, network) must NOT be
       // treated as "no channel" — that would drain the liquid wallet and leave
-      // the staked TON locked while reporting success. Abort so the user retries.
+      // the staked GRAM locked while reporting success. Abort so the user retries.
       emit("find_channel", "error", `Channel lookup failed: ${getErrorMessage(err)}`);
       throw new Error(
-        `could not check for an open channel (${getErrorMessage(err)}); aborting so the staked TON is not left locked. Retry the withdraw.`
+        `could not check for an open channel (${getErrorMessage(err)}); aborting so the staked GRAM is not left locked. Retry the withdraw.`
       );
     }
   }
@@ -135,12 +135,12 @@ export async function withdrawAll(
   if (clientSC) {
     // Decide liveness from the channel STATE, not the account status: a
     // cooperatively-closed cocoon_client account stays "active" (it holds
-    // storage TON). Re-closing a closed channel would hang the refund wait.
+    // storage GRAM). Re-closing a closed channel would hang the refund wait.
     const ch = await channelInfoOnChain(clientSC);
     if (!ch) {
       emit("find_channel", "error", "Could not read the channel state");
       throw new Error(
-        "located a channel but could not read its state; aborting so the staked TON is not left locked. Retry the withdraw."
+        "located a channel but could not read its state; aborting so the staked GRAM is not left locked. Retry the withdraw."
       );
     }
     const live = ch.stateName !== "closed" && ch.stakeNano > 0n;
@@ -166,7 +166,7 @@ export async function withdrawAll(
         emit(
           "wait_refund",
           "started",
-          "Waiting for the staked TON to return (cooperative close, up to 3 min)"
+          "Waiting for the staked GRAM to return (cooperative close, up to 3 min)"
         );
         const landed = await waitForRefund(REFUND_TIMEOUT_MS);
         if (!landed) {
@@ -181,7 +181,7 @@ export async function withdrawAll(
           emit(
             "complete",
             "warn",
-            "Channel closed; refund pending. Re-run the withdraw later to sweep the funds (your TON is safe)."
+            "Channel closed; refund pending. Re-run the withdraw later to sweep the funds (your GRAM is safe)."
           );
           return;
         }
@@ -211,7 +211,7 @@ export async function withdrawAll(
     ]);
     emit("withdraw_cocoon", "ok", "COCOON wallet withdrawn");
   } else {
-    emit("withdraw_cocoon", "skipped", `COCOON wallet too low (${balance} nanoTON), skipping`);
+    emit("withdraw_cocoon", "skipped", `COCOON wallet too low (${balance} nanoGRAM), skipping`);
   }
 
   emit("withdraw_agent", "started", `Withdrawing agent wallet to ${dest.label}`);
@@ -242,7 +242,7 @@ export async function resetWallet(
     if (info) {
       if (info.balanceNano > RESET_MAX_DUST_NANO) {
         throw new Error(
-          `fund wallet still holds ${info.balanceTon} TON; withdraw first (or reset with force)`
+          `fund wallet still holds ${info.balanceTon} GRAM; withdraw first (or reset with force)`
         );
       }
       if (info.fundAddress) {
@@ -251,7 +251,7 @@ export async function resetWallet(
           const clientSC = await findClientSC(info.fundAddress);
           const ch = await channelInfoOnChain(clientSC);
           // findClientSC also returns a closed channel's contract (its account
-          // stays active to hold storage TON), so check the channel state, not
+          // stays active to hold storage GRAM), so check the channel state, not
           // the account status: only a not-closed channel that still holds
           // stake controls recoverable value and must block the reset.
           liveChannel = !!ch && ch.stateName !== "closed" && ch.stakeNano > 0n;
@@ -350,7 +350,7 @@ async function findClientSC(walletAddr: string): Promise<string> {
   return Address.parse(candidate).toString({ bounceable: false });
 }
 
-// Poll the COCOON wallet balance until it grows by at least 5 TON (the refund).
+// Poll the COCOON wallet balance until it grows by at least 5 GRAM (the refund).
 // Returns true once the refund lands, false if it has not within timeoutMs (the
 // caller handles the slow/unilateral path without hard-failing the withdraw).
 async function waitForRefund(timeoutMs: number): Promise<boolean> {
@@ -368,7 +368,7 @@ async function waitForRefund(timeoutMs: number): Promise<boolean> {
   return false;
 }
 
-// Send (balance - 0.01 TON) from teleton's agent wallet to dest. Skips if empty.
+// Send (balance - 0.01 GRAM) from teleton's agent wallet to dest. Skips if empty.
 async function withdrawAgentWallet(
   dest: Address,
   emit: (stage: GocoonStage, status: GocoonStatus, message: string) => void
@@ -382,7 +382,7 @@ async function withdrawAgentWallet(
   const balance = await client.getBalance(opened.contract.address);
   const send = balance - AGENT_FEE_BUFFER_NANO;
   if (send <= 0n) {
-    emit("withdraw_agent", "skipped", `Agent wallet too low (${balance} nanoTON), skipping`);
+    emit("withdraw_agent", "skipped", `Agent wallet too low (${balance} nanoGRAM), skipping`);
     return;
   }
   const sent = await withTxLock(() =>
@@ -393,7 +393,7 @@ async function withdrawAgentWallet(
     })
   );
   if (!sent) throw new Error("agent wallet transfer was not confirmed on-chain");
-  emit("withdraw_agent", "ok", `Agent wallet withdrawn (${fromNano(send)} TON sent)`);
+  emit("withdraw_agent", "ok", `Agent wallet withdrawn (${fromNano(send)} GRAM sent)`);
 }
 
 async function spawnTransientRunner(): Promise<ChildProcess> {

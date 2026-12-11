@@ -267,12 +267,12 @@ export async function getWalletBalance(address: string): Promise<{
   }
 }
 
-/** Cached TON price (30s TTL) */
+/** Cached GRAM price (30s TTL) */
 const TON_PRICE_CACHE_TTL_MS = 30_000;
 let _tonPriceCache: { usd: number; source: string; timestamp: number } | null = null;
 
 /**
- * Get TON/USD price from TonAPI (primary) with CoinGecko fallback
+ * Get GRAM/USD price from TonAPI (primary) with CoinGecko fallback
  * Results cached for 30s to reduce API calls
  */
 export async function getTonPrice(): Promise<{
@@ -318,7 +318,7 @@ export async function getTonPrice(): Promise<{
       return _tonPriceCache;
     }
   } catch (error) {
-    log.error({ err: error }, "Failed to get TON price");
+    log.error({ err: error }, "Failed to get GRAM price");
   }
 
   return null;

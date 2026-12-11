@@ -82,7 +82,7 @@ export class ProviderRuntime {
         const wallet = await walletInfo();
         if (wallet.balanceNano < 2_000_000_000n) {
           throw new Error(
-            `COCOON wallet has ${wallet.balanceTon} TON; gocoon needs at least 2 TON free to open the channel. ` +
+            `COCOON wallet has ${wallet.balanceTon} GRAM; gocoon needs at least 2 GRAM free to open the channel. ` +
               `Fund ${wallet.fundAddress} (Gocoon page or \`teleton gocoon init\`), then restart.`
           );
         }

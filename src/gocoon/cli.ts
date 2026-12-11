@@ -180,10 +180,10 @@ export async function fetchClientSC(port: number): Promise<string> {
   return addr;
 }
 
-// Decimal TON string to integer nanoTON (max 9 decimals).
+// Decimal GRAM string to integer nanoGRAM (max 9 decimals).
 export function tonToNano(ton: string): string {
   const s = ton.trim();
-  if (!/^\d+(\.\d{1,9})?$/.test(s)) throw new Error(`invalid TON amount: "${ton}"`);
+  if (!/^\d+(\.\d{1,9})?$/.test(s)) throw new Error(`invalid GRAM amount: "${ton}"`);
   const [int, frac = ""] = s.split(".");
   return (BigInt(int) * 1_000_000_000n + BigInt(frac.padEnd(9, "0"))).toString();
 }

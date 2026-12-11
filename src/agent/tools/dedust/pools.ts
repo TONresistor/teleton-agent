@@ -124,11 +124,11 @@ export const dedustPoolsExecutor: ToolExecutor<DedustPoolsParams> = async (
 
       const asset0Name =
         asset0?.type === "native"
-          ? "TON"
+          ? "GRAM"
           : asset0?.metadata?.symbol || asset0?.address?.slice(0, 8) || "Unknown";
       const asset1Name =
         asset1?.type === "native"
-          ? "TON"
+          ? "GRAM"
           : asset1?.metadata?.symbol || asset1?.address?.slice(0, 8) || "Unknown";
 
       // Convert reserves using actual decimals from asset metadata

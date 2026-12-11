@@ -29,7 +29,7 @@ function auction(price: number | string, domain = "example.ton") {
 describe("native DNS auction amounts", () => {
   beforeEach(() => vi.resetAllMocks());
 
-  it.each(prices)("preserves %s nanoTON as %s TON in auction listings", async (price, ton) => {
+  it.each(prices)("preserves %s nanoGRAM as %s GRAM in auction listings", async (price, ton) => {
     vi.mocked(tonapiFetch).mockResolvedValue(response({ total: 1, data: [auction(price)] }));
 
     const result = await dnsAuctionsExecutor({ limit: 1 }, context);
@@ -38,13 +38,13 @@ describe("native DNS auction amounts", () => {
       success: true,
       data: {
         showing: 1,
-        auctions: [{ currentBid: `${ton} TON` }],
-        message: expect.stringContaining(`${ton} TON`),
+        auctions: [{ currentBid: `${ton} GRAM` }],
+        message: expect.stringContaining(`${ton} GRAM`),
       },
     });
   });
 
-  it.each(prices)("preserves %s nanoTON as %s TON in individual checks", async (price, ton) => {
+  it.each(prices)("preserves %s nanoGRAM as %s GRAM in individual checks", async (price, ton) => {
     vi.mocked(tonapiFetch)
       .mockResolvedValueOnce(response({ item: { address: "test-nft" } }))
       .mockResolvedValueOnce(response({ total: 1, data: [auction(price)] }));
@@ -55,8 +55,8 @@ describe("native DNS auction amounts", () => {
       success: true,
       data: {
         status: "IN_AUCTION",
-        currentBid: `${ton} TON`,
-        message: expect.stringContaining(`${ton} TON`),
+        currentBid: `${ton} GRAM`,
+        message: expect.stringContaining(`${ton} GRAM`),
       },
     });
   });

@@ -25,10 +25,10 @@ export const dnsCheckTool: Tool = {
  * Estimate minimum price based on domain length
  */
 function estimateMinPrice(length: number): string {
-  if (length === 4) return "~100 TON";
-  if (length === 5) return "~50 TON";
-  if (length >= 6 && length <= 10) return "~5-10 TON";
-  return "~1 TON";
+  if (length === 4) return "~100 GRAM";
+  if (length === 5) return "~50 GRAM";
+  if (length >= 6 && length <= 10) return "~5-10 GRAM";
+  return "~1 GRAM";
 }
 export const dnsCheckExecutor: ToolExecutor<DnsCheckParams> = async (
   params,
@@ -124,12 +124,12 @@ export const dnsCheckExecutor: ToolExecutor<DnsCheckParams> = async (
           data: {
             domain: fullDomain,
             status: "IN_AUCTION",
-            currentBid: `${currentBid} TON`,
+            currentBid: `${currentBid} GRAM`,
             bids: auction.bids,
             endsAt: auction.date,
             endDate,
             nftAddress,
-            message: `${fullDomain} → IN AUCTION\n  Current bid: ${currentBid} TON (${auction.bids} bids)\n  Ends: ${endDate} UTC\n  NFT: ${nftAddress}`,
+            message: `${fullDomain} → IN AUCTION\n  Current bid: ${currentBid} GRAM (${auction.bids} bids)\n  Ends: ${endDate} UTC\n  NFT: ${nftAddress}`,
           },
         };
       }

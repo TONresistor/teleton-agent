@@ -20,8 +20,8 @@ interface GocoonStatus {
 }
 type WEvent = { stage: string; status: string; message: string };
 
-// 1 TON: above this free balance the wallet is treated as provisioned, since the
-// stake (~15 TON) drops the free balance below gocoon's "funded" threshold.
+// 1 GRAM: above this free balance the wallet is treated as provisioned, since the
+// stake (~15 GRAM) drops the free balance below gocoon's "funded" threshold.
 const PROVISIONED_NANO = 1_000_000_000n;
 
 // Client-side sanity check only; the server resolves the destination authoritatively.
@@ -166,7 +166,7 @@ export function GocoonPanel() {
     run('topup', async () => {
       if (!topupAmount.trim()) return;
       await api.gocoonTopup(topupAmount.trim());
-      toast.success(`Topped up ${topupAmount} TON`);
+      toast.success(`Topped up ${topupAmount} GRAM`);
       setTopupAmount('');
       await refresh();
     });
@@ -231,7 +231,7 @@ export function GocoonPanel() {
             </div>
             <div className="wallet-balance">
               <span className="wallet-balance-amount">{w.balanceTon}</span>
-              <span className="wallet-balance-unit">TON</span>
+              <span className="wallet-balance-unit">GRAM</span>
             </div>
             <div className="wallet-address">
               <code>{w.fundAddress}</code>
@@ -274,7 +274,7 @@ export function GocoonPanel() {
           )}
           {awaitingDeposit && (
             <Action
-              title={`Send ${w?.recommendedFundingTon ?? '20'} TON to the address above`}
+              title={`Send ${w?.recommendedFundingTon ?? '20'} GRAM to the address above`}
               hint="Mainnet. Detected automatically."
               right={
                 <span className="helper-text" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
@@ -324,7 +324,7 @@ export function GocoonPanel() {
                   <input
                     className="w-full"
                     type="number"
-                    placeholder="TON (e.g. 5)"
+                    placeholder="GRAM (e.g. 5)"
                     value={topupAmount}
                     disabled={!running}
                     onChange={(e) => setTopupAmount(e.target.value)}
@@ -369,14 +369,14 @@ export function GocoonPanel() {
                   <input
                     className="w-full"
                     type="text"
-                    placeholder="TON address or .ton domain"
+                    placeholder="wallet address or .ton domain"
                     value={withdrawDest}
                     disabled={running}
                     onChange={(e) => setWithdrawDest(e.target.value)}
                   />
                   {withdrawDest.trim() && !destValid && (
                     <div className="helper-text" style={{ color: 'var(--error)', marginTop: 4 }}>
-                      Doesn't look like a TON address or .ton domain.
+                      Doesn't look like a wallet address or .ton domain.
                     </div>
                   )}
                   <input

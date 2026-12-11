@@ -113,7 +113,7 @@ export function formatTransactions(transactions: Transaction[]): FormattedTransa
         return {
           type: "gas_refund",
           hash,
-          amount: `${tonAmount} TON`,
+          amount: `${tonAmount} GRAM`,
           from,
           date,
           secondsAgo,
@@ -144,7 +144,7 @@ export function formatTransactions(transactions: Transaction[]): FormattedTransa
         return {
           type: "bounce",
           hash,
-          amount: `${tonAmount} TON`,
+          amount: `${tonAmount} GRAM`,
           from,
           date,
           secondsAgo,
@@ -152,11 +152,11 @@ export function formatTransactions(transactions: Transaction[]): FormattedTransa
         };
       }
 
-      // Regular TON received
+      // Regular GRAM received
       return {
         type: "ton_received",
         hash,
-        amount: `${tonAmount} TON`,
+        amount: `${tonAmount} GRAM`,
         from,
         comment: parsed?.comment || null,
         date,
@@ -197,11 +197,11 @@ export function formatTransactions(transactions: Transaction[]): FormattedTransa
           continue;
         }
 
-        // Regular TON sent
+        // Regular GRAM sent
         results.push({
           type: "ton_sent",
           hash,
-          amount: `${tonAmount} TON`,
+          amount: `${tonAmount} GRAM`,
           to,
           comment: parsed?.comment || null,
           date,

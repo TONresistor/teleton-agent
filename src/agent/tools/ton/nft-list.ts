@@ -129,7 +129,10 @@ export const nftListExecutor: ToolExecutor<NftListParams> = async (
         const raw = Number(sale.price.value);
         if (!isNaN(raw) && raw > 0) {
           const amount = raw / 1e9;
-          const currency = sale.price.token_name || "TON";
+          const currency =
+            sale.price.token_name && sale.price.token_name !== "TON"
+              ? sale.price.token_name
+              : "GRAM";
           salePrice = `${amount} ${currency}`;
         }
       }

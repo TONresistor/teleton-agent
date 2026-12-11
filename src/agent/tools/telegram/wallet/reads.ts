@@ -41,7 +41,7 @@ const definitions: Array<{ tool: Tool; request: (params: ReadParams) => Api.AnyR
     tool: {
       name: "telegram_wallet_get_state",
       description:
-        "Read the Telegram account's own wallet address, public key, raw balance and availability. For TgWallet agents, this is the same wallet used by Teleton's TON methods.",
+        "Read the Telegram account's wallet address, public key, GRAM balance in nano units, and availability. For TgWallet agents, this is the same wallet used by Teleton's TON methods.",
       category: "data-bearing",
       parameters: Type.Object({}),
     },

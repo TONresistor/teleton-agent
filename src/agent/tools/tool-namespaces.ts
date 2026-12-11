@@ -113,7 +113,7 @@ const BUILTIN_NAMESPACE_RULES: NamespaceRule[] = [
   {
     name: "telegram.wallet",
     description:
-      "Read the Telegram wallet state, transactions, NFTs and gasless status, resolve user wallet addresses, or send a signed transfer.",
+      "Resolve Telegram users to linked wallet addresses and send GRAM. Read balances, transactions, NFTs and gasless status.",
     matches: (name) =>
       name.startsWith("telegram_wallet_") || name === "telegram_get_wallet_address",
   },
@@ -159,12 +159,12 @@ const BUILTIN_NAMESPACE_RULES: NamespaceRule[] = [
   },
   {
     name: "ton.market",
-    description: "Inspect TON prices and charts, compare DEX quotes, and list wallet NFTs.",
+    description: "Inspect GRAM prices and charts, compare DEX quotes, and list wallet NFTs.",
     matches: (name) => /^(ton_price|ton_chart|dex_quote|nft_list)$/.test(name),
   },
   {
     name: "ton.wallet",
-    description: "Inspect the TON wallet, balances and transactions, or send TON.",
+    description: "Inspect wallet balances and transactions, or send GRAM.",
     matches: (name) => name.startsWith("ton_") && name !== "ton_proxy_status",
   },
   {

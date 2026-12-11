@@ -8,7 +8,7 @@ const log = createLogger("Tools");
 export const tonGetBalanceTool: Tool = {
   name: "ton_get_balance",
   description:
-    "Check your current TON balance in TON units. Returns spendable funds. For jetton token balances, use jetton_balances instead.",
+    "Check the current GRAM balance of your wallet. Returns spendable funds. For jetton token balances, use jetton_balances instead.",
   parameters: Type.Object({}),
   category: "data-bearing",
 };
@@ -41,8 +41,8 @@ export const tonGetBalanceExecutor: ToolExecutor<{}> = async (
         address,
         balance: balance.balance,
         balanceNano: balance.balanceNano,
-        message: `Your wallet balance: ${balance.balance} TON`,
-        summary: `${balance.balance} TON (${balance.balanceNano} nanoTON)`,
+        message: `Your wallet balance: ${balance.balance} GRAM`,
+        summary: `${balance.balance} GRAM (${balance.balanceNano} nanoGRAM)`,
       },
     };
   } catch (error) {

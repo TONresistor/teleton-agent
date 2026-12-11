@@ -26,18 +26,18 @@ interface JettonSwapParams {
 export const stonfiSwapTool: Tool = {
   name: "stonfi_swap",
   description:
-    "Execute a token swap on STON.fi. Supports TON<->jetton and jetton<->jetton. Use stonfi_quote first to preview.",
+    "Execute a token swap on STON.fi. Supports GRAM<->jetton and jetton<->jetton. Use stonfi_quote first to preview.",
   parameters: Type.Object({
     from_asset: Type.String({
       description:
-        "Source asset: 'ton' for native TON, or jetton master address (EQ... format). Always pass 'ton' as a string, never an address.",
+        "Source asset: 'ton' for GRAM, or jetton master address (EQ... format). Always pass 'ton' as a string, never an address.",
     }),
     to_asset: Type.String({
       description:
-        "Destination asset: 'ton' for native TON, or jetton master address (EQ... format). Always pass 'ton' as a string, never an address.",
+        "Destination asset: 'ton' for GRAM, or jetton master address (EQ... format). Always pass 'ton' as a string, never an address.",
     }),
     amount: Type.Number({
-      description: "Amount to swap in human-readable units (e.g., 10 for 10 TON or 10 tokens)",
+      description: "Amount to swap in human-readable units (e.g., 10 for 10 GRAM or 10 tokens)",
       minimum: 0.001,
     }),
     slippage: Type.Optional(
@@ -64,7 +64,7 @@ export const stonfiSwapExecutor: ToolExecutor<JettonSwapParams> = async (
       };
     }
 
-    // STON.fi API requires the native TON address, not the string "ton"
+    // STON.fi API requires the native-asset placeholder address, not the string "ton"
     const isTonInput = isStonfiTonAsset(from_asset);
     const isTonOutput = isStonfiTonAsset(to_asset);
     const fromAddress = isTonInput ? NATIVE_TON_ADDRESS : from_asset;
@@ -115,7 +115,7 @@ export const stonfiSwapExecutor: ToolExecutor<JettonSwapParams> = async (
       const proxyTon = contracts.pTON.create(routerInfo.ptonMasterAddress);
 
       if (isTonInput) {
-        // Check balance for TON swaps with dynamic gas
+        // Check balance for GRAM swaps with dynamic gas
         const balance = await tonClient.getBalance(wallet.address);
         const gasReserve =
           BigInt(simulationResult.gasParams?.forwardGas || "300000000") +
@@ -124,11 +124,11 @@ export const stonfiSwapExecutor: ToolExecutor<JettonSwapParams> = async (
         if (balance < requiredAmount) {
           return {
             success: false,
-            error: `Insufficient balance. Have ${fromNano(balance)} TON, need ~${fromNano(requiredAmount)} TON (including gas).`,
+            error: `Insufficient balance. Have ${fromNano(balance)} GRAM, need ~${fromNano(requiredAmount)} GRAM (including gas).`,
           };
         }
 
-        // TON -> Jetton
+        // GRAM -> jetton
         txParams = await router.getSwapTonToJettonTxParams({
           userWalletAddress: walletData.address,
           proxyTon,
@@ -137,7 +137,7 @@ export const stonfiSwapExecutor: ToolExecutor<JettonSwapParams> = async (
           minAskAmount: BigInt(simulationResult.minAskUnits),
         });
       } else if (isTonOutput) {
-        // Jetton -> TON
+        // Jetton -> GRAM
         txParams = await router.getSwapJettonToTonTxParams({
           userWalletAddress: walletData.address,
           proxyTon,
@@ -190,7 +190,7 @@ export const stonfiSwapExecutor: ToolExecutor<JettonSwapParams> = async (
           priceImpact: simulationResult.priceImpact || "N/A",
           router: routerInfo.address,
           txHash: sent.hash,
-          message: `Swapped ${amount} ${isTonInput ? "TON" : "tokens"} for ~${expectedOutput.toFixed(4)} ${isTonOutput ? "TON" : "tokens"} — confirmed on-chain\n  Minimum output: ${minOutput.toFixed(4)}\n  Slippage: ${(slippage * 100).toFixed(2)}%\n  tx ${sent.hash}\n  ${tonExplorerTxUrl(sent.hash)}`,
+          message: `Swapped ${amount} ${isTonInput ? "GRAM" : "tokens"} for ~${expectedOutput.toFixed(4)} ${isTonOutput ? "GRAM" : "tokens"} — confirmed on-chain\n  Minimum output: ${minOutput.toFixed(4)}\n  Slippage: ${(slippage * 100).toFixed(2)}%\n  tx ${sent.hash}\n  ${tonExplorerTxUrl(sent.hash)}`,
         },
       };
     }); // withTxLock

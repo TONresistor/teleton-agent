@@ -39,12 +39,12 @@ export const journalLogTool: Tool = {
       description: "Brief action description (e.g., 'buy', 'sell', 'swap', 'escrow', 'post')",
     }),
     asset_from: Type.Optional(
-      Type.String({ description: "Asset sent/sold (e.g., 'TON', 'USDT', 'Deluxe Heart')" })
+      Type.String({ description: "Asset sent/sold (e.g., 'USDT', 'Deluxe Heart')" })
     ),
     asset_to: Type.Optional(Type.String({ description: "Asset received/bought" })),
     amount_from: Type.Optional(Type.Number({ description: "Amount sent/sold" })),
     amount_to: Type.Optional(Type.Number({ description: "Amount received/bought" })),
-    price_ton: Type.Optional(Type.Number({ description: "Price in TON (for gifts, services)" })),
+    price_ton: Type.Optional(Type.Number({ description: "Price in GRAM (for gifts, services)" })),
     counterparty: Type.Optional(
       Type.String({ description: "Username or ID of the other party (if applicable)" })
     ),
@@ -112,7 +112,7 @@ export const journalLogExecutor: ToolExecutor<JournalLogParams> = async (params,
   }
 
   if (entry.price_ton) {
-    lines.push(`**Price**: ${entry.price_ton} TON`);
+    lines.push(`**Price**: ${entry.price_ton} GRAM`);
   }
 
   if (entry.counterparty) {

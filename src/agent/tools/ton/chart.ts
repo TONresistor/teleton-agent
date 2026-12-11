@@ -14,12 +14,12 @@ interface ChartParams {
 export const tonChartTool: Tool = {
   name: "ton_chart",
   description:
-    "Display price chart for TON or any jetton. Periods: 1h, 24h, 7d, 30d, 90d, 1y. Pass jetton master address for token charts. For current spot price, use ton_price or jetton_price instead.",
+    "Display price chart for GRAM or any jetton. Periods: 1h, 24h, 7d, 30d, 90d, 1y. Pass jetton master address for token charts. For current spot price, use ton_price or jetton_price instead.",
   parameters: Type.Object({
     token: Type.Optional(
       Type.String({
         description:
-          'Token identifier: "ton" for TON, or a jetton master contract address. Defaults to "ton".',
+          'Token identifier: "ton" for GRAM, or a jetton master contract address. Defaults to "ton".',
       })
     ),
     period: Type.Optional(
@@ -113,7 +113,7 @@ export const tonChartExecutor: ToolExecutor<ChartParams> = async (
     };
 
     const direction = changePercent >= 0 ? "+" : "";
-    const tokenLabel = token === "ton" ? "TON" : token;
+    const tokenLabel = token === "ton" ? "GRAM" : token;
     const message = `${tokenLabel} price over ${period}: $${currentPrice.toFixed(4)} (${direction}${stats.changePercent}%). Low: $${minPrice.toFixed(4)}, High: $${maxPrice.toFixed(4)}. ${points.length} data points.`;
 
     return {

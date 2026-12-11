@@ -35,10 +35,10 @@ export const dexQuoteTool: Tool = {
   category: "data-bearing",
   parameters: Type.Object({
     from_asset: Type.String({
-      description: "Source asset: 'ton' for TON, or jetton master address (EQ... format)",
+      description: "Source asset: 'ton' for GRAM, or jetton master address (EQ... format)",
     }),
     to_asset: Type.String({
-      description: "Destination asset: 'ton' for TON, or jetton master address (EQ... format)",
+      description: "Destination asset: 'ton' for GRAM, or jetton master address (EQ... format)",
     }),
     amount: Type.Number({
       description: "Amount to swap in human-readable units",
@@ -204,8 +204,8 @@ export const dexQuoteExecutor: ToolExecutor<DexQuoteParams> = async (
 
     const isTonInput = from_asset.toLowerCase() === "ton";
     const isTonOutput = to_asset.toLowerCase() === "ton";
-    const fromSymbol = isTonInput ? "TON" : "Token";
-    const toSymbol = isTonOutput ? "TON" : "Token";
+    const fromSymbol = isTonInput ? "GRAM" : "Token";
+    const toSymbol = isTonOutput ? "GRAM" : "Token";
 
     const comparison = {
       stonfi: {

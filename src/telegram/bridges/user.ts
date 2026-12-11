@@ -1081,7 +1081,7 @@ export class GramJSUserBridge implements ITelegramBridge {
         : "unknown";
       text = `[On-chain Gift Offer]\n`;
       text += `Gift: "${gift.title || "Unknown Gift"}"${slug ? ` (slug: ${slug})` : ""}\n`;
-      text += `Offer: ${price} TON\nExpires: ${expires}\nStatus: ${status}`;
+      text += `Offer: ${price} GRAM\nExpires: ${expires}\nStatus: ${status}`;
     } else if (action instanceof Api.MessageActionGramTransfer) {
       text = `[Wallet Transfer Received]\n`;
       text += `Amount (protocol units): ${action.amount.toString()}\n`;

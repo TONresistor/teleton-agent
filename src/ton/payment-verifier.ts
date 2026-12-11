@@ -119,7 +119,7 @@ export async function verifyPayment(
       return {
         verified: true,
         txHash,
-        amount: `${tonAmount} TON`,
+        amount: `${tonAmount} GRAM`,
         playerWallet,
         date,
         secondsAgo,
@@ -129,7 +129,7 @@ export async function verifyPayment(
     return {
       verified: false,
       error: `Payment not found. Checklist:
-1. Send exactly ${betAmount} TON (or more) to the wallet
+1. Send exactly ${betAmount} GRAM (or more) to the wallet
 2. Include memo: ${userId}
 3. Wait a few seconds for blockchain confirmation (~5-10s)
 4. Payment must be within last ${maxPaymentAgeMinutes} minutes

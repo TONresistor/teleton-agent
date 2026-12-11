@@ -358,7 +358,7 @@ export function createTonSDK(
       } catch (error) {
         if (error instanceof PluginSDKError) throw error;
         throw new PluginSDKError(
-          `Failed to send TON: ${getErrorMessage(error)}`,
+          `Failed to send GRAM: ${getErrorMessage(error)}`,
           "OPERATION_FAILED"
         );
       }
@@ -431,8 +431,8 @@ export function createTonSDK(
           if (tx.type !== "ton_received") continue;
           if (!tx.amount || !tx.from) continue;
 
-          // Parse amount: "1.5 TON" → 1.5
-          const tonAmount = parseFloat(tx.amount.replace(/ TON$/, ""));
+          // Parse the displayed amount, including legacy TON labels.
+          const tonAmount = parseFloat(tx.amount.replace(/ (?:GRAM|TON)$/, ""));
           if (isNaN(tonAmount)) continue;
 
           // Amount match (1% tolerance)
@@ -468,7 +468,7 @@ export function createTonSDK(
 
         return {
           verified: false,
-          error: `Payment not found. Send ${params.amount} TON to ${address} with memo: ${params.memo}`,
+          error: `Payment not found. Send ${params.amount} GRAM to ${address} with memo: ${params.memo}`,
         };
       } catch (error) {
         if (error instanceof PluginSDKError) throw error;

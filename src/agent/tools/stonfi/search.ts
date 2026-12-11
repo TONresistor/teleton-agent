@@ -74,7 +74,7 @@ export const stonfiSearchExecutor: ToolExecutor<JettonSearchParams> = async (
         continue;
       }
 
-      // Skip native TON (we have ton_get_balance for that)
+      // Skip GRAM (we have ton_get_balance for that)
       if (asset.kind === "Ton") {
         continue;
       }

@@ -19,11 +19,11 @@ export const stonfiQuoteTool: Tool = {
   parameters: Type.Object({
     from_asset: Type.String({
       description:
-        "Source asset: 'ton' for native TON, or jetton master address (EQ... format). Always pass 'ton' as a string, never an address.",
+        "Source asset: 'ton' for GRAM, or jetton master address (EQ... format). Always pass 'ton' as a string, never an address.",
     }),
     to_asset: Type.String({
       description:
-        "Destination asset: 'ton' for native TON, or jetton master address (EQ... format). Always pass 'ton' as a string, never an address.",
+        "Destination asset: 'ton' for GRAM, or jetton master address (EQ... format). Always pass 'ton' as a string, never an address.",
     }),
     amount: Type.Number({
       description: "Amount to swap in human-readable units",
@@ -80,8 +80,8 @@ export const stonfiQuoteExecutor: ToolExecutor<JettonQuoteParams> = async (
     const priceImpact = simulationResult.priceImpact || "0";
 
     // Get asset names if possible
-    const fromSymbol = isTonInput ? "TON" : "Token";
-    const toSymbol = isTonOutput ? "TON" : "Token";
+    const fromSymbol = isTonInput ? "GRAM" : "Token";
+    const toSymbol = isTonOutput ? "GRAM" : "Token";
 
     // Build quote response
     const quote = {

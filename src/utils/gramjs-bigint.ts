@@ -5,12 +5,13 @@ import type { Api } from "telegram";
 export function readStarsAmount(
   value: Api.TypeStarsAmount
 ):
-  { currency: "Stars" | "TON"; amount: string; displayAmount: string; isTon: boolean } | undefined {
+  | { currency: "Stars" | "GRAM"; amount: string; displayAmount: string; isTon: boolean }
+  | undefined {
   const amount = value.amount?.toString();
   if (amount === undefined) return undefined;
 
   if (value.className === "StarsTonAmount") {
-    return { currency: "TON", amount, displayAmount: fromNano(amount), isTon: true };
+    return { currency: "GRAM", amount, displayAmount: fromNano(amount), isTon: true };
   }
   if (value.className === "StarsAmount") {
     // Both currencies use 9 decimal places. Keep large and fractional prices exact.

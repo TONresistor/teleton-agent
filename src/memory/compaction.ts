@@ -226,7 +226,7 @@ ${previousSummary}
 
 Rules for iterative update:
 - Every fact in <previous_summary> MUST appear in your output unless the new messages explicitly contradict it.
-- When a fact is updated (e.g. balance changed, task completed), keep both the old and new state: "Balance: 50 TON → 42 TON (sent 8 TON to EQ...)".
+- When a fact is updated (e.g. balance changed, task completed), keep both the old and new state: "Balance: 50 GRAM → 42 GRAM (sent 8 GRAM to EQ...)".
 - Move completed items from Open Items to Actions Taken — don't delete them.
 - If the user's intent evolved, show the progression: "Initially X, now pivoted to Y because Z."
 
@@ -259,7 +259,7 @@ Active values the agent needs to continue work. Be exact:
 
 ## Done
 What was completed. Each bullet: tool used + result. Keep specific values.
-"Sent 8 TON to EQ...abc (tx: ...def)" not "Sent some TON."
+"Sent 8 GRAM to EQ...abc (tx: ...def)" not "Sent some GRAM."
 
 ## Open
 Unfinished work, blocked tasks, questions waiting for user response. Most urgent first.`,

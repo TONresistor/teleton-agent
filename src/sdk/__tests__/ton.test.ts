@@ -1104,7 +1104,7 @@ describe("createTonSDK", () => {
         {
           type: "ton_received",
           hash: "abc123hash",
-          amount: "1.5 TON",
+          amount: "1.5 GRAM",
           from: "EQSender",
           comment: "player42",
           date: "2025-01-01T00:00:00Z",
