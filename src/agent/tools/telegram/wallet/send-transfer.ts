@@ -8,7 +8,7 @@ type Params = { to: string; amount: string; comment?: string };
 export const telegramWalletSendTool: Tool = {
   name: "telegram_wallet_send_transfer",
   description:
-    "Send a normal transfer from the Telegram wallet to a TON address or Telegram user. The private backend recovers and unlocks the native signer automatically. If 2FA is pending, the owner must reply to the backend's exact private request; NEVER ask for passwords or recovery phrases as an AI. ALWAYS confirm the exact amount and destination with the owner. A submitted or unknown outcome must never be automatically retried. No gasless, TON Connect or backup changes.",
+    'Send a normal transfer from the Telegram wallet to a TON address or Telegram user. For "send me" or "envoie-moi" with no address, first call telegram_get_wallet_address with user="requester" and use the returned address as the proposed destination. If Telegram has no linked address for the requester, ask for an address. ALWAYS confirm the exact amount and destination with the owner before sending. The private backend unlocks the native signer. If 2FA is pending, the owner must reply to its exact private request. Never ask for passwords or recovery phrases as an AI. Never automatically retry a submitted or unknown outcome. No gasless, TON Connect or backup changes.',
   parameters: Type.Object({
     to: Type.String({
       minLength: 1,

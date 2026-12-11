@@ -423,12 +423,12 @@
                     </tbody>
                 </table></div>
 
-                <h3 id="telegram_get_wallet_address"><code>telegram_get_wallet_address</code> <small>user</small></h3>
+                <h3 id="telegram_get_wallet_address"><code>telegram_get_wallet_address</code> <small>user · admin</small></h3>
                 <p>Look up the wallet address Telegram publishes for a user.</p>
                 <div class="table-wrapper"><table>
                     <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
                     <tbody>
-                        <tr><td><code>user</code></td><td>string</td><td>Telegram user ID or @username. Channels and groups are not supported.</td></tr>
+                        <tr><td><code>user</code></td><td>string</td><td><code>requester</code> for the message sender, or a Telegram user ID or @username</td></tr>
                     </tbody>
                 </table></div>
             </section>
@@ -1052,6 +1052,7 @@
 
                 <h3 id="telegram_wallet_send_transfer"><code>telegram_wallet_send_transfer</code> <small>user · admin</small></h3>
                 <p>Submit an owner-approved TON transfer. Check the transaction status before considering another send.</p>
+                <p>For “send me,” look up the sender’s linked address with <code>telegram_get_wallet_address</code> using <code>user: "requester"</code>. Confirm that address and the amount before sending.</p>
                 <div class="table-wrapper"><table>
                     <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
                     <tbody>

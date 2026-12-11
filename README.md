@@ -58,6 +58,8 @@
 
 See [TOOLS.md](TOOLS.md) for the tool list.
 
+With Telegram Wallet linked, “send me” uses the requester's Telegram wallet address and asks for confirmation before sending.
+
 ### Advanced Capabilities
 
 | Capability              | Description                                                              |

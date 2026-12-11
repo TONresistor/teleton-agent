@@ -48,7 +48,7 @@
 | `telegram_get_common_chats` | Find shared groups/channels with a user |
 | `telegram_block_user` | Block a user |
 | `telegram_get_blocked` | List blocked users |
-| `telegram_get_wallet_address` | Look up the wallet address Telegram publishes for a user. |
+| `telegram_get_wallet_address` | Look up a Telegram-linked wallet address. Use `user: "requester"` for the sender. |
 
 ## Telegram — Groups (7)
 
@@ -161,7 +161,7 @@ Requires a linked Telegram Wallet in user mode.
 | `telegram_wallet_get_nfts` | List NFTs held by your Telegram Wallet. |
 | `telegram_wallet_get_gasless_info` | Read gasless transfer availability, limits and relayer details. |
 | `telegram_wallet_get_existing_balance` | Read the Walt balance indicator and link. |
-| `telegram_wallet_send_transfer` | Submit an owner-approved TON transfer. Check the transaction status before considering another send. |
+| `telegram_wallet_send_transfer` | Submit an owner-approved TON transfer. For “send me,” resolve the requester’s linked wallet before confirming. |
 
 ## Telegram — Stories & Tasks (3)
 

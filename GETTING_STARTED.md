@@ -184,6 +184,8 @@ Teleton has **147 always-registered tools**, plus 5 optional system tools:
 | **Tool Search** | 2 | Semantic retrieval and stored tool results |
 | **System** *(optional)* | 5 | Exec (4) and TON Proxy status (1) |
 
+For “send me” requests, a linked Telegram Wallet agent looks up your Telegram wallet address and asks you to confirm the destination and amount.
+
 ---
 
 ## TON Wallet

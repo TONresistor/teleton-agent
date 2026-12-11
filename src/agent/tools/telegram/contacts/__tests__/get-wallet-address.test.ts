@@ -58,6 +58,38 @@ describe("telegram_get_wallet_address", () => {
     });
   });
 
+  it("resolves the requester by Telegram sender ID instead of the chat ID", async () => {
+    invoke.mockResolvedValue(
+      new Api.wallet.UserAddresses({
+        addresses: [address(42, "EQ-alice")],
+        users: [],
+      })
+    );
+    const requestContext = { ...context, senderId: 42, chatId: "-100123", isGroup: true };
+
+    expect(
+      await telegramGetWalletAddressExecutor({ user: "requester" }, requestContext)
+    ).toMatchObject({ success: true, data: { userId: "42", address: "EQ-alice" } });
+    expect(getEntity).toHaveBeenCalledWith(new Api.PeerUser({ userId: toLong(42) }));
+  });
+
+  it("rejects a requester lookup when there is no valid sender ID", async () => {
+    expect(
+      await telegramGetWalletAddressExecutor({ user: "requester" }, { ...context, senderId: 0 })
+    ).toMatchObject({ success: false });
+    expect(getEntity).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("rejects an entity that does not match the requested user ID", async () => {
+    getEntity.mockResolvedValue(new Api.User({ id: toLong(7) }));
+
+    expect(
+      await telegramGetWalletAddressExecutor({ user: "requester" }, { ...context, senderId: 42 })
+    ).toMatchObject({ success: false });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
   it("supports the owner via InputUserSelf", async () => {
     getInputEntity.mockResolvedValue(new Api.InputPeerSelf());
     invoke.mockResolvedValue(

@@ -121,6 +121,15 @@ describe("current product surfaces", () => {
     );
   });
 
+  it("documents the requester option for Telegram wallet address lookup", () => {
+    const source = readFileSync(join(ROOT, "docs-sdk/pages/tools-telegram.html"), "utf8");
+    const [, section] = source.split('<h3 id="telegram_get_wallet_address">');
+    const entry = telegramTools.find(({ tool }) => tool.name === "telegram_get_wallet_address");
+
+    expect(entry?.tool.parameters.properties.user.description).toContain('"requester"');
+    expect(section?.split("<h3")[0]).toContain("<code>requester</code> for the message sender");
+  });
+
   it("does not advertise the removed deals module or dead strategy command", () => {
     for (const relativePath of CURRENT_PRODUCT_PATHS) {
       const source = readFileSync(join(ROOT, relativePath), "utf8");
