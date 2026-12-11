@@ -1,4 +1,5 @@
 import { Type } from "@sinclair/typebox";
+import { Value } from "@sinclair/typebox/value";
 import type { Tool, ToolExecutor, ToolResult } from "../../types.js";
 import { Api } from "telegram";
 import { randomLong } from "../../../../utils/gramjs-bigint.js";
@@ -6,6 +7,8 @@ import { MAX_DEPENDENTS_PER_TASK } from "../../../../constants/limits.js";
 import { getErrorMessage } from "../../../../utils/errors.js";
 import { createLogger } from "../../../../utils/logger.js";
 import { getClient } from "../../../../sdk/telegram-utils.js";
+import { recurrenceSchema, type Recurrence } from "../../../../memory/agent/recurrence.js";
+import { getRecurringTaskStore } from "../../../../memory/agent/recurring-tasks.js";
 
 const log = createLogger("Tools");
 
@@ -16,6 +19,7 @@ interface CreateScheduledTaskParams {
   description: string;
   scheduleDate?: string;
   scheduleInSeconds?: number;
+  recurrence?: Recurrence;
   payload?: string;
   reason?: string;
   priority?: number;
@@ -29,7 +33,7 @@ interface CreateScheduledTaskParams {
  *
  * 1. Simple tool call (auto-executed):
  *    {
- *      description: "Check TON price",
+ *      description: "Check GRAM price",
  *      scheduleDate: "2024-12-25T10:00:00Z",
  *      payload: '{"type":"tool_call","tool":"ton_get_price","params":{},"condition":"price > 5"}',
  *      reason: "Monitor for trading opportunity"
@@ -39,7 +43,7 @@ interface CreateScheduledTaskParams {
  *    {
  *      description: "Trade if conditions met",
  *      scheduleDate: "2024-12-25T15:00:00Z",
- *      payload: '{"type":"agent_task","instructions":"1. Check TON price\\n2. If > $5, swap 50 TON to USDT","context":{"maxAmount":50}}',
+ *      payload: '{"type":"agent_task","instructions":"1. Check GRAM price\\n2. If > $5, swap 50 GRAM to USDT","context":{"maxAmount":50}}',
  *      reason: "Automated trading strategy"
  *    }
  *
@@ -53,15 +57,16 @@ interface CreateScheduledTaskParams {
 export const telegramCreateScheduledTaskTool: Tool = {
   name: "telegram_create_scheduled_task",
   description:
-    "Schedule a task for future execution. Stores in DB and schedules a reminder in Saved Messages. Supports tool_call, agent_task payloads, or simple reminders. Can depend on other tasks. Example payload types: tool_call (auto-execute a tool), agent_task (multi-step), or reminder.",
+    "Schedule a one-off or recurring task. To send fixed text on each occurrence, put the exact text in description and omit payload. Use an agent_task for multi-step work, or a tool_call for a read-only tool.",
   parameters: Type.Object({
     description: Type.String({
-      description: "What the task is about (e.g., 'Check TON price and alert if > $5')",
+      description:
+        "Task description, or the exact message to send for a recurring reminder without a payload.",
     }),
     scheduleInSeconds: Type.Optional(
       Type.Number({
         description:
-          "PREFERRED for relative timing ('in 60 seconds', 'every minute', 'in 2 hours'): number of seconds from now until execution. Timezone-proof — the server computes the exact moment. Always use this for delays instead of scheduleDate.",
+          "Delay in seconds until a single execution, e.g. 'in 2 hours'. For repeats, use recurrence.",
         minimum: 1,
       })
     ),
@@ -71,20 +76,21 @@ export const telegramCreateScheduledTaskTool: Tool = {
           "Absolute execution time, ISO 8601. IMPORTANT: must be UTC ('Z' suffix) or carry an explicit offset (e.g. '+02:00'). Message timestamps are shown in LOCAL time, so do NOT copy the local wall-clock and append 'Z' — that shifts the task by your UTC offset. For relative delays use scheduleInSeconds. Optional if dependsOn is provided.",
       })
     ),
+    recurrence: Type.Optional(recurrenceSchema),
     payload: Type.Optional(
       Type.String({
         description: `JSON payload defining task execution. Two types:
 
-1. Simple tool call (auto-executed, result fed to you):
+1. Read-only tool call (auto-executed, result fed to you):
    {"type":"tool_call","tool":"ton_get_price","params":{},"condition":"price > 5"}
 
 2. Complex agent task (you execute step-by-step):
-   {"type":"agent_task","instructions":"1. Check price\\n2. If > $5, swap 50 TON","context":{"chatId":"123"}}
+   {"type":"agent_task","instructions":"1. Check price\\n2. If > $5, swap 50 GRAM","context":{"chatId":"123"}}
 
 3. Skip on parent failure (continues even if parent fails):
    {"type":"agent_task","instructions":"Send daily report","skipOnParentFailure":false}
 
-If omitted, task is a simple reminder.`,
+For recurring fixed messages, omit payload and put the exact message text in description. Never use telegram_send_message as a direct tool_call.`,
       })
     ),
     reason: Type.Optional(
@@ -116,18 +122,43 @@ export const telegramCreateScheduledTaskExecutor: ToolExecutor<CreateScheduledTa
   context
 ): Promise<ToolResult> => {
   try {
-    const { description, scheduleDate, scheduleInSeconds, payload, reason, priority, dependsOn } =
-      params;
+    const {
+      description,
+      scheduleDate,
+      scheduleInSeconds,
+      recurrence,
+      payload,
+      reason,
+      priority,
+      dependsOn,
+    } = params;
+
+    if (recurrence !== undefined) {
+      if (!Value.Check(recurrenceSchema, recurrence)) {
+        return {
+          success: false,
+          error:
+            "Invalid recurrence. Use daily with HH:mm and an IANA timezone, or interval with everySeconds (at least 60).",
+        };
+      }
+      if (scheduleDate !== undefined || scheduleInSeconds !== undefined || dependsOn?.length) {
+        return {
+          success: false,
+          error: "Use recurrence by itself, without one-off timing or task dependencies.",
+        };
+      }
+    }
 
     // Validate: scheduleInSeconds, scheduleDate, OR dependsOn must be provided
     if (
+      recurrence === undefined &&
       scheduleInSeconds === undefined &&
       !scheduleDate &&
       (!dependsOn || dependsOn.length === 0)
     ) {
       return {
         success: false,
-        error: "One of scheduleInSeconds, scheduleDate, or dependsOn must be provided",
+        error: "Provide recurrence, scheduleInSeconds, scheduleDate, or dependsOn",
       };
     }
 
@@ -188,8 +219,13 @@ export const telegramCreateScheduledTaskExecutor: ToolExecutor<CreateScheduledTa
               error: 'tool_call payload "params" must be an object',
             };
           }
-          // Note: Tool existence is validated at execution time by the executor.
-          // We can't easily validate here as tool registry isn't in ToolContext.
+          if (context.getToolCategory?.(parsed.tool) !== "data-bearing") {
+            return {
+              success: false,
+              error:
+                "Scheduled tool_call requires a registered read-only tool. For fixed recurring messages, put the message text in description and omit payload. Use agent_task for other actions.",
+            };
+          }
         }
 
         // Validate agent_task payload
@@ -226,6 +262,31 @@ export const telegramCreateScheduledTaskExecutor: ToolExecutor<CreateScheduledTa
       return {
         success: false,
         error: "Database not available",
+      };
+    }
+
+    if (recurrence) {
+      if (!payload && !description.trim()) {
+        return { success: false, error: "A recurring reminder needs message text in description." };
+      }
+      if (!context.senderId || !context.chatId || context.isGroup === undefined) {
+        return { success: false, error: "Recurring tasks need the creator and chat context." };
+      }
+      const task = getRecurringTaskStore(context.db).create(
+        {
+          description,
+          priority: priority ?? 0,
+          payload,
+          reason,
+          originSenderId: context.senderId,
+          originChatId: context.chatId,
+          originIsGroup: context.isGroup,
+        },
+        recurrence
+      );
+      return {
+        success: true,
+        data: { taskId: task.id, recurrence: task.recurrence, nextRunAt: task.nextRunAt },
       };
     }
 

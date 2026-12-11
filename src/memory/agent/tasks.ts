@@ -219,7 +219,11 @@ export class TaskStore {
     return row ? this.rowToTask(row) : undefined;
   }
 
-  listTasks(filter?: { status?: TaskStatus; createdBy?: string }): Task[] {
+  listTasks(filter?: {
+    status?: TaskStatus;
+    createdBy?: string;
+    excludeRecurringRuns?: boolean;
+  }): Task[] {
     let sql = `SELECT * FROM tasks WHERE 1=1`;
     const params: (string | number)[] = [];
 
@@ -231,6 +235,10 @@ export class TaskStore {
     if (filter?.createdBy) {
       sql += ` AND created_by = ?`;
       params.push(filter.createdBy);
+    }
+
+    if (filter?.excludeRecurringRuns) {
+      sql += " AND NOT EXISTS (SELECT 1 FROM recurring_task_runs WHERE task_id = tasks.id)";
     }
 
     sql += ` ORDER BY priority DESC, created_at ASC`;

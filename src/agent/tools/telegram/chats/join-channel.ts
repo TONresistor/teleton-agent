@@ -22,6 +22,7 @@ function extractInviteHash(input: string): string | null {
 
 interface JoinChannelParams {
   channel: string;
+  forNews?: boolean;
 }
 
 const UNSUPPORTED_GUARD_BOT_ERROR =
@@ -36,12 +37,18 @@ function unwrapJoinUpdates(result: Api.messages.TypeChatInviteJoinResult): Api.T
  */
 export const telegramJoinChannelTool: Tool = {
   name: "telegram_join_channel",
-  description: "Join a channel or group. Accepts username, channel ID, or private invite link.",
+  description: "Join a channel or group, or add a broadcast channel to the Telegram News feed.",
   parameters: Type.Object({
     channel: Type.String({
       description:
         "Channel username (with or without @), numeric channel ID, or invite link. Examples: '@mychannel', 'mychannel', '-1001234567890', 'https://t.me/+AbCdEf123'",
     }),
+    forNews: Type.Optional(
+      Type.Boolean({
+        description:
+          "Add a broadcast channel to News (Added) by username or channel ID. Defaults to false for a regular join. Private invite links are unsupported in News mode.",
+      })
+    ),
   }),
 };
 
@@ -52,14 +59,19 @@ export const telegramJoinChannelExecutor: ToolExecutor<JoinChannelParams> = asyn
   params,
   context
 ): Promise<ToolResult> => {
+  const { channel, forNews = false } = params;
   try {
-    const { channel } = params;
-
-    // Get underlying GramJS client
-    const gramJsClient = getClient(context.bridge);
-
     // Try invite link first if the input looks like one
     const inviteHash = extractInviteHash(channel);
+    if (inviteHash && forNews) {
+      return {
+        success: false,
+        error:
+          "To add a channel to News, use its username or channel ID instead of an invite link.",
+      };
+    }
+
+    const gramJsClient = getClient(context.bridge);
 
     if (inviteHash) {
       // Check the invite before importing
@@ -141,9 +153,14 @@ export const telegramJoinChannelExecutor: ToolExecutor<JoinChannelParams> = asyn
       }
     }
 
+    if (forNews && !(channelEntity instanceof Api.Channel && channelEntity.broadcast)) {
+      return { success: false, error: "Only broadcast channels can be added to News." };
+    }
+
     const joinResult = await gramJsClient.invoke(
       new Api.channels.JoinChannel({
         channel: channelEntity,
+        forNews: forNews || undefined,
       })
     );
 
@@ -168,7 +185,7 @@ export const telegramJoinChannelExecutor: ToolExecutor<JoinChannelParams> = asyn
         channel: channel,
         channelId: channelId,
         channelTitle: channelTitle,
-        message: `Successfully joined ${channelTitle}`,
+        message: forNews ? `Added ${channelTitle} to News` : `Successfully joined ${channelTitle}`,
       },
     };
   } catch (error) {
@@ -176,6 +193,13 @@ export const telegramJoinChannelExecutor: ToolExecutor<JoinChannelParams> = asyn
 
     if (error instanceof Error) {
       if (error.message.includes("USER_ALREADY_PARTICIPANT")) {
+        if (forNews) {
+          return {
+            success: false,
+            error:
+              "Already a member of this channel. Telegram did not confirm the addition to News.",
+          };
+        }
         return {
           success: true,
           data: {

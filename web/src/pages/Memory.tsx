@@ -2,6 +2,7 @@ import { useState, useEffect, Fragment } from 'react';
 import { api, MemorySourceFile, SearchResult } from '../lib/api';
 import { formatDate, errMsg } from '../lib/utils';
 import { SearchBar } from '../components/SearchBar';
+import { PageTitle } from '../components/Layout';
 import { List, ListRow } from '../components/List';
 import { MemoryDocument } from '../components/MemoryDocument';
 import { useResource } from '../hooks/useResource';
@@ -77,7 +78,7 @@ export function Memory() {
   return (
     <div>
       <div className="header">
-        <h1>Memory</h1>
+        <PageTitle>Memory</PageTitle>
         <p>
           {allSources.length} {allSources.length === 1 ? 'memory file' : 'memory files'}
         </p>

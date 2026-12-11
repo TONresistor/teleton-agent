@@ -26,7 +26,7 @@ export const dedustPricesTool: Tool = {
     symbols: Type.Optional(
       Type.Array(
         Type.String({
-          description: "Token symbol to filter (e.g. 'TON', 'BTC', 'USDT')",
+          description: "Token symbol to filter (e.g. 'BTC', 'USDT')",
         }),
         {
           description: "Filter by specific symbols. Omit to get all available prices.",

@@ -19,13 +19,13 @@ const context = {
   isGroup: false,
 } as unknown as ToolContext;
 
-function channel(): Api.Channel {
+function channel(broadcast = true): Api.Channel {
   return new Api.Channel({
     id: toLong(123),
     accessHash: toLong(456),
     title: "Test Channel",
     username: "test_channel",
-    broadcast: true,
+    broadcast,
     photo: new Api.ChatPhotoEmpty(),
     date: 0,
   });
@@ -110,7 +110,69 @@ describe("telegram_join_channel", () => {
       },
     });
     expect(invoke).toHaveBeenCalledOnce();
-    expect(invoke.mock.calls[0]?.[0]).toBeInstanceOf(Api.channels.JoinChannel);
+    const request = invoke.mock.calls[0]?.[0];
+    expect(request).toBeInstanceOf(Api.channels.JoinChannel);
+    expect(request.forNews).toBeUndefined();
+  });
+
+  it("sets forNews when adding a broadcast channel to Added", async () => {
+    getEntity.mockResolvedValue(channel());
+    invoke.mockResolvedValue(joinOk());
+
+    const result = await telegramJoinChannelExecutor(
+      { channel: "@test_channel", forNews: true },
+      context
+    );
+
+    expect(result).toMatchObject({
+      success: true,
+      data: { channelId: "123", message: "Added Test Channel to News" },
+    });
+    expect(invoke).toHaveBeenCalledOnce();
+    const request = invoke.mock.calls[0]?.[0];
+    expect(request).toBeInstanceOf(Api.channels.JoinChannel);
+    expect(request.forNews).toBe(true);
+  });
+
+  it("rejects private invite links in News mode without importing them", async () => {
+    const result = await telegramJoinChannelExecutor(
+      { channel: "https://t.me/+InviteHash", forNews: true },
+      context
+    );
+
+    expect(result).toMatchObject({ success: false, error: expect.stringContaining("invite link") });
+    expect(getEntity).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("rejects groups in News mode without joining them", async () => {
+    getEntity.mockResolvedValue(channel(false));
+
+    const result = await telegramJoinChannelExecutor(
+      { channel: "@test_group", forNews: true },
+      context
+    );
+
+    expect(result).toMatchObject({
+      success: false,
+      error: expect.stringContaining("broadcast channels"),
+    });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("does not report a News addition when Telegram only reports existing membership", async () => {
+    getEntity.mockResolvedValue(channel());
+    invoke.mockRejectedValue(new Error("USER_ALREADY_PARTICIPANT"));
+
+    const result = await telegramJoinChannelExecutor(
+      { channel: "@test_channel", forNews: true },
+      context
+    );
+
+    expect(result).toMatchObject({
+      success: false,
+      error: expect.stringContaining("did not confirm"),
+    });
   });
 
   it("ignores unsupported public guard-bot joins without reporting success", async () => {

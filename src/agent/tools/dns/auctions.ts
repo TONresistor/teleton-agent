@@ -81,7 +81,7 @@ export const dnsAuctionsExecutor: ToolExecutor<DnsAuctionsParams> = async (
 
         return {
           domain: auction.domain,
-          currentBid: `${currentBid} TON`,
+          currentBid: `${currentBid} GRAM`,
           bids: auction.bids,
           endsAt: auction.date,
           endDate: endDate + " UTC",

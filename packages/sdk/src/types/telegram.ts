@@ -60,7 +60,7 @@ export interface CollectibleInfo {
   currency: string;
   /** Fiat amount */
   amount?: string;
-  /** Crypto currency (e.g. "TON") */
+  /** Crypto currency (e.g. "GRAM") */
   cryptoCurrency?: string;
   /** Crypto amount */
   cryptoAmount?: string;
@@ -690,7 +690,7 @@ export interface TelegramSDK {
 
   /**
    * Get Stars-priced gifts available for resale from a specific collection.
-   * Listings priced only in TON are omitted.
+   * Listings priced only in GRAM are omitted.
    *
    * @param giftId — Collection ID (numeric string from getAvailableGifts)
    * @param limit — Max results (default: 50)

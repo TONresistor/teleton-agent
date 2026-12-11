@@ -3,6 +3,7 @@ import { api } from '../lib/api';
 import { errMsg } from '../lib/utils';
 import { toast } from '../lib/toast';
 import { useConfirm } from '../components/ConfirmDialog';
+import { PageTitle } from '../components/Layout';
 import { Segmented } from '../components/Segmented';
 
 const SOUL_FILES = ['SOUL.md', 'SECURITY.md', 'STRATEGY.md', 'MEMORY.md', 'HEARTBEAT.md'] as const;
@@ -76,7 +77,7 @@ export function Soul() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 64px)', overflow: 'hidden' }}>
       <div className="header" style={{ marginBottom: '16px' }}>
-        <h1>System Prompt</h1>
+        <PageTitle>System Prompt</PageTitle>
         <p>Edit your agent's system prompt files</p>
       </div>
 

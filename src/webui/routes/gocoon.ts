@@ -76,7 +76,7 @@ export function createGocoonRoutes(deps: WebUIServerDeps) {
     }
   });
 
-  // Poll this until funded flips true after the user sends the TON.
+  // Poll this until funded flips true after the user sends GRAM.
   app.get("/balance", async (c) => {
     try {
       const w = await walletInfo();
@@ -94,7 +94,7 @@ export function createGocoonRoutes(deps: WebUIServerDeps) {
       const body = (await c.req.json().catch(() => ({}))) as { amount?: string | number };
       const amount = String(body.amount ?? "").trim();
       if (!amount)
-        return c.json({ success: false, error: "amount (TON) is required" } as APIResponse, 400);
+        return c.json({ success: false, error: "amount (GRAM) is required" } as APIResponse, 400);
       await topup(amount, port());
       return c.json({ success: true, data: { amount } } as APIResponse);
     } catch (err) {

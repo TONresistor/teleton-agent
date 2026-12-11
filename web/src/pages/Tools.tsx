@@ -1,6 +1,7 @@
 import { useState, Fragment } from 'react';
 import { api, ToolInfo, ModuleInfo } from '../lib/api';
 import { ToolRow, LEVEL_OPTIONS } from '../components/ToolRow';
+import { PageTitle } from '../components/Layout';
 import { PillTabs } from '../components/PillTabs';
 import { SearchBar } from '../components/SearchBar';
 import { Segmented } from '../components/Segmented';
@@ -36,7 +37,7 @@ export function Tools() {
     return (
       <div>
         <div className="header">
-          <h1>Tools</h1>
+          <PageTitle>Tools</PageTitle>
           <p>Loading modules…</p>
         </div>
         <SkeletonRows />
@@ -69,7 +70,7 @@ export function Tools() {
   return (
     <div>
       <div className="header">
-        <h1>Tools</h1>
+        <PageTitle>Tools</PageTitle>
         <p>
           {builtInCount} built-in tools across {builtIn.length} modules
         </p>

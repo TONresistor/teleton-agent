@@ -2,6 +2,7 @@ import { Type } from "@sinclair/typebox";
 import { describe, expect, it, vi } from "vitest";
 import type { ToolContext } from "../../types.js";
 import { ToolRegistry } from "../../registry.js";
+import { registerAllTools } from "../../register-all.js";
 import type { ToolIndex } from "../../tool-index.js";
 import { createToolSearchExecutor } from "../tool-search.js";
 
@@ -36,6 +37,21 @@ function registerFixtureTools(registry: ToolRegistry): void {
 }
 
 describe("tool_search hierarchical routing", () => {
+  it.each([
+    "Summarize the 3 latest posts in my Telegram News Added feed",
+    "Résume mon fil d’actualité Telegram",
+    "Lis mon fil Telegram",
+  ])("finds the News reader for %s", async (query) => {
+    const registry = new ToolRegistry("user");
+    registerAllTools(registry);
+
+    const result = await createToolSearchExecutor(registry)({ query }, context());
+
+    expect(result.success).toBe(true);
+    const { tools } = result.data as { tools: Array<{ name: string }> };
+    expect(tools[0]?.name).toBe("telegram_get_news_feed");
+  });
+
   it("routes through namespaces before searching a bounded tool set", async () => {
     const registry = new ToolRegistry();
     registerFixtureTools(registry);

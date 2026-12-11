@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, Fragment } from 'react';
 import { api, ToolInfo, ModuleInfo, PluginManifest, MarketplacePlugin, PluginSecretsInfo, SecretDeclaration } from '../lib/api';
 import { ToolRow, LEVEL_OPTIONS } from '../components/ToolRow';
+import { PageTitle } from '../components/Layout';
 import { PillTabs } from '../components/PillTabs';
 import { Select } from '../components/Select';
 import { SearchBar } from '../components/SearchBar';
@@ -229,7 +230,7 @@ export function Plugins() {
   if (loading) {
     return (
       <div>
-        <div className="header"><h1>Plugins</h1><p>Loading plugins…</p></div>
+        <div className="header"><PageTitle>Plugins</PageTitle><p>Loading plugins…</p></div>
         <SkeletonRows />
       </div>
     );
@@ -252,7 +253,7 @@ export function Plugins() {
   return (
     <div>
       <div className="header">
-        <h1>Plugins</h1>
+        <PageTitle>Plugins</PageTitle>
         <p>Manage installed plugins and browse the marketplace</p>
       </div>
 

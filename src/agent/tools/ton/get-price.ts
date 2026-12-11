@@ -8,7 +8,7 @@ const log = createLogger("Tools");
 export const tonPriceTool: Tool = {
   name: "ton_price",
   description:
-    "Fetch the current TON/USD market price. For jetton token prices, use jetton_price. For historical price charts, use ton_chart.",
+    "Fetch the current GRAM/USD market price. For jetton token prices, use jetton_price. For historical price charts, use ton_chart.",
   category: "data-bearing",
   parameters: Type.Object({}),
 };
@@ -22,7 +22,7 @@ export const tonPriceExecutor: ToolExecutor<{}> = async (
     if (!priceData) {
       return {
         success: false,
-        error: "Failed to fetch TON price. All sources unavailable.",
+        error: "Failed to fetch GRAM price. All sources unavailable.",
       };
     }
 
@@ -33,7 +33,7 @@ export const tonPriceExecutor: ToolExecutor<{}> = async (
         currency: "USD",
         source: priceData.source,
         timestamp: priceData.timestamp,
-        message: `Current TON price: $${priceData.usd.toFixed(4)} USD (via ${priceData.source})`,
+        message: `Current GRAM price: $${priceData.usd.toFixed(4)} USD (via ${priceData.source})`,
       },
     };
   } catch (error) {

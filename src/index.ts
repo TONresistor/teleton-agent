@@ -373,6 +373,7 @@ ${blue}  ┌──────────────────────�
       sdkDeps: this.sdkDeps,
       providerRuntime: this.providerRuntime,
       heartbeatRunner: this.heartbeatRunner,
+      scheduledTaskHandler: this.scheduledTaskHandler,
     });
   }
 

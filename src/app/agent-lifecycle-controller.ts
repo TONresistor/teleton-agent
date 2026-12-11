@@ -15,6 +15,9 @@ import type { ITelegramBridge } from "../telegram/bridge-interface.js";
 import type { MessageHandler } from "../telegram/handlers.js";
 import { getWalletAddress } from "../ton/wallet-service.js";
 import type { HeartbeatRunner } from "../heartbeat.js";
+import type { ScheduledTaskHandler } from "../scheduled-tasks.js";
+import { RecurringTaskRunner } from "../recurring-tasks.js";
+import { getRecurringTaskStore } from "../memory/agent/recurring-tasks.js";
 import { StartupMaintenance } from "../startup-maintenance.js";
 import { PluginOrchestrator } from "../plugin-orchestrator.js";
 import { PACKAGE_VERSION } from "../utils/package-info.js";
@@ -39,6 +42,7 @@ export interface AgentLifecycleDependencies {
   sdkDeps: SDKDependencies;
   providerRuntime: ProviderRuntime;
   heartbeatRunner: HeartbeatRunner;
+  scheduledTaskHandler: ScheduledTaskHandler;
 }
 
 /** Owns the resources created for one running agent generation. */
@@ -52,6 +56,7 @@ export class AgentLifecycleController {
   private startTime = 0;
   private retentionTimer: ReturnType<typeof setInterval> | null = null;
   private retentionRun: Promise<void> | null = null;
+  private recurringTasks?: RecurringTaskRunner;
 
   getMcpConnections(): McpConnection[] {
     return this.mcpConnections;
@@ -153,6 +158,14 @@ export class AgentLifecycleController {
       deps.heartbeatRunner.start(adminChatId, deps.config.heartbeat.interval_ms);
     }
 
+    if (deps.bridge.getMode() === "user") {
+      this.recurringTasks = new RecurringTaskRunner(
+        getRecurringTaskStore(getDatabase().getDb()),
+        (task) => deps.scheduledTaskHandler.executeRecurring(task)
+      );
+      this.recurringTasks.start();
+    }
+
     this.retentionTimer = setInterval(
       () => {
         if (this.retentionRun) return;
@@ -177,8 +190,11 @@ export class AgentLifecycleController {
 
     if (this.retentionTimer) clearInterval(this.retentionTimer);
     this.retentionTimer = null;
+    const recurringDrain = this.recurringTasks?.stopAndDrain();
+    this.recurringTasks = undefined;
     await this.retentionRun;
     deps.messagePipeline.setAcceptingMessages(false);
+    await recurringDrain;
     await deps.heartbeatRunner.stopAndDrain();
     await this.stopPluginWatcher();
     await deps.messagePipeline.flushAndDrain();

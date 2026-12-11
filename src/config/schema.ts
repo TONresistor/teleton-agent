@@ -351,7 +351,7 @@ const _CapabilitiesObject = z.object({
 export const CapabilitiesConfigSchema = _CapabilitiesObject.default(_CapabilitiesObject.parse({}));
 
 const _HeartbeatObject = z.object({
-  enabled: z.boolean().default(true).describe("Enable periodic heartbeat timer"),
+  enabled: z.boolean().default(false).describe("Enable periodic heartbeat timer"),
   interval_ms: z
     .number()
     .min(60_000)

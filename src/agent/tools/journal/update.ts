@@ -41,7 +41,7 @@ export const journalUpdateTool: Tool = {
       )
     ),
     pnl_ton: Type.Optional(
-      Type.Number({ description: "Profit/loss in TON (positive = profit, negative = loss)" })
+      Type.Number({ description: "Profit/loss in GRAM (positive = profit, negative = loss)" })
     ),
     pnl_pct: Type.Optional(Type.Number({ description: "Profit/loss percentage" })),
     tx_hash: Type.Optional(Type.String({ description: "Add or update transaction hash" })),
@@ -100,7 +100,7 @@ export const journalUpdateExecutor: ToolExecutor<JournalUpdateParams> = async (p
   if (updated.pnl_ton !== null && updated.pnl_ton !== undefined) {
     const sign = updated.pnl_ton >= 0 ? "+" : "";
     lines.push(
-      `**P&L**: ${sign}${updated.pnl_ton.toFixed(2)} TON (${sign}${updated.pnl_pct?.toFixed(1) ?? "?"}%)`
+      `**P&L**: ${sign}${updated.pnl_ton.toFixed(2)} GRAM (${sign}${updated.pnl_pct?.toFixed(1) ?? "?"}%)`
     );
   }
 

@@ -24,7 +24,7 @@ interface NamespaceRule extends ToolNamespaceMetadata {
 const TELEGRAM_SCHEDULE_RE = /scheduled|schedule_message|create_scheduled_task/;
 const TELEGRAM_CHANNEL_RE = /channel|join_channel|leave_channel|invite_to_channel/;
 const TELEGRAM_GIFT_MANAGE_RE =
-  /buy_resale_gift|set_gift_status|set_collectible_price|send_gift_offer|resolve_gift_offer|my_gifts|user_gifts/;
+  /buy_onchain_gift|manage_onchain_gift|buy_resale_gift|set_gift_status|set_collectible_price|send_gift_offer|resolve_gift_offer|my_gifts|user_gifts/;
 
 /**
  * Reviewed built-in taxonomy. Rules are ordered from most specific to broadest.
@@ -39,7 +39,8 @@ const BUILTIN_NAMESPACE_RULES: NamespaceRule[] = [
   },
   {
     name: "telegram.scheduling",
-    description: "Create, inspect, send, or delete scheduled Telegram messages and tasks.",
+    description:
+      "Schedule Telegram messages and tasks. List, pause, resume, or cancel recurring tasks and reminders.",
     matches: (name) => name.startsWith("telegram_") && TELEGRAM_SCHEDULE_RE.test(name),
   },
   {
@@ -72,9 +73,9 @@ const BUILTIN_NAMESPACE_RULES: NamespaceRule[] = [
   {
     name: "telegram.chats",
     description:
-      "Search and read Telegram dialogs, account messages, public posts, histories, and chat information.",
+      "Search and read Telegram dialogs, account messages, public posts, the News feed, and chat information.",
     matches: (name) =>
-      /telegram_(get_dialogs|get_history|get_chat_info|mark_as_read|search_messages|search_global|search_posts)/.test(
+      /telegram_(get_dialogs|get_history|get_chat_info|mark_as_read|search_messages|search_global|search_posts|get_news_feed)/.test(
         name
       ),
   },
@@ -110,6 +111,13 @@ const BUILTIN_NAMESPACE_RULES: NamespaceRule[] = [
       /telegram_(search_stickers|search_gifs|get_my_stickers|add_sticker_set)/.test(name),
   },
   {
+    name: "telegram.wallet",
+    description:
+      "Resolve Telegram users to linked wallet addresses and send GRAM. Read balances, transactions, NFTs and gasless status.",
+    matches: (name) =>
+      name.startsWith("telegram_wallet_") || name === "telegram_get_wallet_address",
+  },
+  {
     name: "telegram.contacts",
     description:
       "Inspect Telegram users, usernames, common chats, blocked users, and blocking controls.",
@@ -140,7 +148,8 @@ const BUILTIN_NAMESPACE_RULES: NamespaceRule[] = [
   {
     name: "telegram.memory",
     description: "Read, search, and update agent memory and prior session history.",
-    matches: (name) => /^(memory_read|memory_search|memory_write|session_search)$/.test(name),
+    matches: (name) =>
+      /^(memory_read|memory_search|memory_write|session_search|session_read_context)$/.test(name),
   },
   {
     name: "ton.jettons",
@@ -150,12 +159,12 @@ const BUILTIN_NAMESPACE_RULES: NamespaceRule[] = [
   },
   {
     name: "ton.market",
-    description: "Inspect TON prices and charts, compare DEX quotes, and list wallet NFTs.",
+    description: "Inspect GRAM prices and charts, compare DEX quotes, and list wallet NFTs.",
     matches: (name) => /^(ton_price|ton_chart|dex_quote|nft_list)$/.test(name),
   },
   {
     name: "ton.wallet",
-    description: "Inspect the TON wallet, balances and transactions, or send TON.",
+    description: "Inspect wallet balances and transactions, or send GRAM.",
     matches: (name) => name.startsWith("ton_") && name !== "ton_proxy_status",
   },
   {

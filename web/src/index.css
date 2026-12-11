@@ -40,6 +40,7 @@
   --space-lg: 16px;
   --space-xl: 24px;
   --space-2xl: 32px;
+  --control-size-sm: 32px;
 
   /* ── Typography (SF Pro / system) ── */
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Inter', system-ui, sans-serif;
@@ -262,6 +263,28 @@ body {
   text-decoration: none;
 }
 
+.nav-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+}
+
+.sidebar .nav-icon {
+  border-radius: 6px;
+  color: #fff;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.nav-icon svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
 .sidebar-link-disabled {
   display: flex;
   align-items: center;
@@ -302,6 +325,9 @@ body {
 }
 
 .header h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-size: var(--font-2xl);
   font-weight: 600;
   line-height: var(--leading-tight);
@@ -692,6 +718,7 @@ button.btn-sm {
   font-size: 12px;
   border-radius: var(--radius-pill);
   height: auto;
+  min-height: var(--control-size-sm);
   box-shadow: none;
 }
 
@@ -2318,8 +2345,8 @@ button.btn-destructive:hover { background: var(--red); opacity: 0.9; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: var(--control-size-sm);
+  height: var(--control-size-sm);
   padding: 0;
   flex-shrink: 0;
   background: transparent;
@@ -3257,7 +3284,7 @@ select:focus-visible,
 
 /* ── Floating top-right slot (dashboard theme toggle) ── */
 .shell-topright {
-  position: fixed;
+  position: absolute;
   top: 16px;
   right: 20px;
   z-index: 50;
@@ -3265,34 +3292,57 @@ select:focus-visible,
 
 /* ── Theme toggle (iOS segmented) ── */
 .theme-toggle {
+  --theme-toggle-spacing: 2px;
+  position: relative;
   display: inline-flex;
-  gap: 2px;
-  padding: 2px;
+  gap: var(--theme-toggle-spacing);
+  padding: var(--theme-toggle-spacing);
   border-radius: var(--radius-pill);
   background: var(--glass-regular);
   border: 1px solid var(--border-glass);
 }
+.theme-toggle::before {
+  content: '';
+  position: absolute;
+  top: var(--theme-toggle-spacing);
+  left: var(--theme-toggle-spacing);
+  width: var(--control-size-sm);
+  height: var(--control-size-sm);
+  border-radius: var(--radius-pill);
+  background: var(--bg-secondary);
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
+  transition: transform 230ms var(--easing-standard);
+}
+.theme-toggle[data-active-theme="dark"]::before {
+  transform: translateX(calc(var(--control-size-sm) + var(--theme-toggle-spacing)));
+}
 .theme-toggle-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 24px;
+  width: var(--control-size-sm);
+  height: var(--control-size-sm);
+  padding: 0;
   border: none;
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 20px;
   line-height: 1;
   cursor: pointer;
   transition: color var(--duration-color) var(--easing-standard),
     background var(--duration-color) var(--easing-standard);
 }
 .theme-toggle-btn:hover { color: var(--text-primary); }
-.theme-toggle-btn.active {
-  background: var(--bg-secondary);
-  color: var(--accent);
-  box-shadow: var(--shadow-sm);
+.theme-toggle-btn.active { color: var(--accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-toggle::before,
+  .theme-toggle-btn {
+    transition: none;
+  }
 }
 
 /* Gocoon page */

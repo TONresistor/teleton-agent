@@ -76,10 +76,10 @@ describe("current product surfaces", () => {
       workspace: workspaceTools.length,
       web: webTools.length,
     }).toEqual({
-      base: 131,
-      telegram: 85,
-      telegramUserMode: 82,
-      telegramBotMode: 17,
+      base: 147,
+      telegram: 101,
+      telegramUserMode: 98,
+      telegramBotMode: 18,
       ton: 15,
       dns: 8,
       stonfi: 5,
@@ -91,7 +91,7 @@ describe("current product surfaces", () => {
 
     const readme = readFileSync(join(ROOT, "README.md"), "utf8");
     expect(readme).toContain(`${baseToolCount} always-registered tools`);
-    expect(readme).toContain("| Telegram      | 85    |");
+    expect(readme).toMatch(new RegExp(`\\| Telegram +\\| ${telegramTools.length} +\\|`));
     expect(readme).not.toContain("129+");
     expect(readme).toContain("TypeScript-5.9");
     expect(readFileSync(join(ROOT, "GETTING_STARTED.md"), "utf8")).toContain(
@@ -108,6 +108,26 @@ describe("current product surfaces", () => {
     const registered = telegramTools.map((entry) => entry.tool.name).sort();
 
     expect(documented).toEqual(registered);
+  });
+
+  it("documents the optional For You search parameter in the Telegram catalog", () => {
+    const source = readFileSync(join(ROOT, "docs-sdk/pages/tools-telegram.html"), "utf8");
+    const [, section] = source.split('<h3 id="telegram_get_news_feed">');
+    const tool = telegramTools.find((entry) => entry.tool.name === "telegram_get_news_feed");
+
+    expect(tool?.tool.parameters.properties.query).toMatchObject({ type: "string" });
+    expect(section?.split("<h3")[0]).toContain(
+      "<code>query</code></td><td>string?</td><td>Search text for <code>for_you</code> only"
+    );
+  });
+
+  it("documents the requester option for Telegram wallet address lookup", () => {
+    const source = readFileSync(join(ROOT, "docs-sdk/pages/tools-telegram.html"), "utf8");
+    const [, section] = source.split('<h3 id="telegram_get_wallet_address">');
+    const entry = telegramTools.find(({ tool }) => tool.name === "telegram_get_wallet_address");
+
+    expect(entry?.tool.parameters.properties.user.description).toContain('"requester"');
+    expect(section?.split("<h3")[0]).toContain("<code>requester</code> for the message sender");
   });
 
   it("does not advertise the removed deals module or dead strategy command", () => {

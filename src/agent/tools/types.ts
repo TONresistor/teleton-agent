@@ -17,6 +17,8 @@ export interface ToolContext {
   senderId: number;
   /** Whether this is a group chat */
   isGroup: boolean;
+  /** Audience of the incoming Telegram turn, as determined by the message handler. */
+  telegramChatType?: "dm" | "group" | "channel";
   /** Whether this request came from bot guest mode. */
   isGuest?: boolean;
   /** Stable ID for one inbound turn; used for action idempotency. */
@@ -25,6 +27,8 @@ export interface ToolContext {
   sessionId?: string;
   /** Full config for accessing API key, model, etc. (optional) */
   config?: Config;
+  /** Look up the category of a registered tool when validating deferred invocations. */
+  getToolCategory?: (name: string) => ToolCategory | undefined;
 }
 
 /**

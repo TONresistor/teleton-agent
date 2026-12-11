@@ -10,6 +10,8 @@ import type {
   MemoryChunk,
   MemorySourceFile,
   MemoryStats,
+  RecurringTaskData,
+  RecurringTaskRun,
   ModuleInfo,
   PluginManifest,
   PluginSecretsInfo,
@@ -273,6 +275,23 @@ export const api = {
   async tasksList(_status?: string) {
     const qs = _status ? `?status=${_status}` : "";
     return fetchAPI<APIResponse<TaskData[]>>(`/tasks${qs}`);
+  },
+
+  async recurringTasksList() {
+    return fetchAPI<APIResponse<RecurringTaskData[]>>("/tasks/recurring");
+  },
+
+  async recurringTaskRuns(id: string) {
+    return fetchAPI<APIResponse<RecurringTaskRun[]>>(
+      `/tasks/recurring/${encodeURIComponent(id)}/runs`
+    );
+  },
+
+  async changeRecurringTaskStatus(id: string, status: RecurringTaskData["status"]) {
+    return fetchAPI<APIResponse<RecurringTaskData>>(`/tasks/recurring/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    });
   },
 
   async tasksDelete(_id: string) {

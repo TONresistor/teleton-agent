@@ -208,7 +208,7 @@ describe("PaymentVerifier", () => {
 
       expect(result.verified).toBe(true);
       expect(result.txHash).toBe(TX_HASH_BUF.toString("hex"));
-      expect(result.amount).toBe("1 TON");
+      expect(result.amount).toBe("1 GRAM");
       expect(result.playerWallet).toBe("EQSenderAddress");
     });
 

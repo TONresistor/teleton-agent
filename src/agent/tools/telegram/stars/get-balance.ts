@@ -17,12 +17,12 @@ interface GetStarsBalanceParams {
 export const telegramGetStarsBalanceTool: Tool = {
   name: "telegram_get_stars_balance",
   description:
-    "Check your Telegram Stars balance (in-app currency used for gifts and payments). Set ton=true to check the TON internal ledger balance instead. For on-chain TON balance, use ton_get_balance.",
+    "Check your Telegram Stars balance (in-app currency used for gifts and payments). Set ton=true to check the GRAM internal ledger balance instead. For on-chain GRAM balance, use ton_get_balance.",
   category: "data-bearing",
   parameters: Type.Object({
     ton: Type.Optional(
       Type.Boolean({
-        description: "If true, returns TON balance instead of Stars balance.",
+        description: "If true, returns GRAM balance instead of Stars balance.",
       })
     ),
   }),
@@ -45,7 +45,7 @@ export const telegramGetStarsBalanceExecutor: ToolExecutor<GetStarsBalanceParams
       })
     );
 
-    const currency = params.ton ? "TON" : "Stars";
+    const currency = params.ton ? "GRAM" : "Stars";
 
     return {
       success: true,

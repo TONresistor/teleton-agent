@@ -1,3 +1,4 @@
+import { isTelegramWalletEnabled } from "../../ton/wallet-service.js";
 import { validateToolCall } from "@earendil-works/pi-ai";
 import type { Tool as PiAiTool, ToolCall } from "@earendil-works/pi-ai";
 import type { TSchema } from "@sinclair/typebox";
@@ -329,7 +330,16 @@ export class ToolRegistry {
     try {
       const validatedArgs = validateToolCall(this.getAll(), toolCall);
 
-      return await this.executeRegistered(toolCall.name, registered, validatedArgs, context);
+      const executorContext =
+        toolCall.name === "telegram_create_scheduled_task"
+          ? { ...context, getToolCategory: (name: string) => this.getToolCategory(name) }
+          : context;
+      return await this.executeRegistered(
+        toolCall.name,
+        registered,
+        validatedArgs,
+        executorContext
+      );
     } catch (error) {
       log.error({ err: error }, `Error executing tool ${toolCall.name}`);
       return {
@@ -493,6 +503,14 @@ export class ToolRegistry {
   }
 
   private getEffectiveLevel(toolName: string): ToolAccessLevel {
+    if (
+      (toolName.startsWith("telegram_wallet_") ||
+        toolName === "telegram_get_wallet_address" ||
+        toolName === "telegram_buy_onchain_gift" ||
+        toolName.startsWith("telegram_manage_onchain_gift_")) &&
+      !isTelegramWalletEnabled()
+    )
+      return "off";
     const config = this.toolConfigs.get(toolName);
     return enforceMinimumAccess(config?.level ?? "all", this.getMinimumAccess(toolName));
   }

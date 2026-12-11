@@ -345,6 +345,14 @@ describe("Config Loader", () => {
   // ─── Default Values Tests ──────────────────────────────────────────────────
 
   describe("loadConfig - default values", () => {
+    it("disables heartbeat unless explicitly enabled", () => {
+      writeTestConfig(MINIMAL_CONFIG);
+      expect(loadConfig(TEST_CONFIG_PATH).heartbeat.enabled).toBe(false);
+
+      writeTestConfig(`${MINIMAL_CONFIG}\nheartbeat:\n  enabled: true\n`);
+      expect(loadConfig(TEST_CONFIG_PATH).heartbeat.enabled).toBe(true);
+    });
+
     it("should apply default values for optional fields", () => {
       writeTestConfig(MINIMAL_CONFIG);
       const config = loadConfig(TEST_CONFIG_PATH);

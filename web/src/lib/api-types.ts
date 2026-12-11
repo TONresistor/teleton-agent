@@ -75,6 +75,8 @@ export interface BotValidation {
 }
 
 export interface WalletStatus {
+  version?: "tg" | "w5r1";
+  telegramAssociation?: "pending" | "linked";
   exists: boolean;
   address?: string;
 }
@@ -217,6 +219,25 @@ export interface ToolConfigData {
   level: ToolAccessLevel;
   scope?: string;
   enabled?: boolean;
+}
+
+export interface RecurringTaskData {
+  id: string;
+  description: string;
+  status: "active" | "paused" | "cancelled";
+  recurrence:
+    | { frequency: "daily"; time: string; timezone: string }
+    | { frequency: "interval"; everySeconds: number };
+  nextRunAt: string | null;
+}
+
+export interface RecurringTaskRun {
+  id: string;
+  status: TaskData["status"];
+  scheduledFor: string;
+  completedAt: string | null;
+  result: string | null;
+  error: string | null;
 }
 
 export interface ToolRagStatus {

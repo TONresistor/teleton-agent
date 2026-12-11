@@ -37,7 +37,7 @@ export const jettonHistoryExecutor: ToolExecutor<JettonHistoryParams> = async (
 
     let message = `📊 ${history.name} (${history.symbol}) Price History\n\n`;
     message += `Current Price: ${historyWithAddress.currentPrice}\n`;
-    message += `Price in TON: ${historyWithAddress.currentPriceTON}\n\n`;
+    message += `Price in GRAM: ${historyWithAddress.currentPriceTON}\n\n`;
     message += `Performance:\n`;
     message += `  24h: ${historyWithAddress.changes["24h"]}\n`;
     message += `  7d:  ${historyWithAddress.changes["7d"]}\n`;

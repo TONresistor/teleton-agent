@@ -76,7 +76,7 @@ export async function fetchJettonMarketHistory(
     symbol,
     name,
     currentPrice: priceUSD ? `$${priceUSD.toFixed(6)}` : "N/A",
-    currentPriceTON: priceTON ? `${priceTON.toFixed(6)} TON` : "N/A",
+    currentPriceTON: priceTON ? `${priceTON.toFixed(6)} GRAM` : "N/A",
     changes: {
       "24h": change24h || "N/A",
       "7d": change7d || "N/A",

@@ -98,7 +98,7 @@ You should see:
 ✅ Knowledge indexed
 ✅ Telegram: @your_agent connected
 ✅ TON Blockchain: connected
-✅ Agent is ready! (131 base tools)
+✅ Agent is ready! (147 base tools)
 ```
 
 **Verify:** Send `/ping` to your agent on Telegram.
@@ -149,7 +149,7 @@ Admin commands are only available to users listed in `admin_ids`. All commands w
 |---------|-------------|
 | `/ping` | Check if agent is alive |
 | `/status` | Uptime, model, tool count, memory stats |
-| `/task <description>` | Give agent a task to execute |
+| `/task <description>` | Schedule a one-off or recurring task |
 | `/clear` | Clear current chat history |
 | `/clear <chat_id>` | Clear specific chat history |
 | `/model <name>` | Switch LLM model at runtime |
@@ -169,11 +169,11 @@ Admin commands are only available to users listed in `admin_ids`. All commands w
 
 ## Tool Categories
 
-Teleton has **131 always-registered tools**, plus 5 optional system tools:
+Teleton has **147 always-registered tools**, plus 5 optional system tools:
 
 | Category | Count | Highlights |
 |----------|-------|------------|
-| **Telegram** | 85 | Messaging, media, chats, groups, polls, stickers, gifts, stars, stories, contacts, folders, profile, memory, tasks |
+| **Telegram** | 101 | Messaging, media, chats, groups, News search, polls, stickers, gifts, stars, stories, contacts, folders, profile, memory, tasks |
 | **TON & Jettons** | 15 | W5R1 wallet, send/receive TON & jettons, balances, prices, holders, history, charts, NFTs, DEX quotes |
 | **STON.fi DEX** | 5 | Swap, quote, search, trending tokens, liquidity pools |
 | **DeDust DEX** | 5 | Swap, quote, pools, prices, token info |
@@ -181,8 +181,10 @@ Teleton has **131 always-registered tools**, plus 5 optional system tools:
 | **Journal** | 3 | Log trades/operations with reasoning and P&L |
 | **Workspace** | 6 | Sandboxed file operations |
 | **Web** | 2 | Search and page extraction |
-| **Tool Search** | 1 | Semantic retrieval across the registry |
+| **Tool Search** | 2 | Semantic retrieval and stored tool results |
 | **System** *(optional)* | 5 | Exec (4) and TON Proxy status (1) |
+
+For “send me” requests, a linked Telegram Wallet agent looks up your Telegram wallet address and asks you to confirm the destination and amount.
 
 ---
 

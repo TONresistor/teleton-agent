@@ -40,7 +40,7 @@ async function runInit(): Promise<void> {
   console.log(`  ${GREEN("ok")} Wallet ready`);
 
   noteBox(
-    `Send ${BOLD(summary.recommendedFundingTon + " TON")} (mainnet) to:\n\n` +
+    `Send ${BOLD(summary.recommendedFundingTon + " GRAM")} (mainnet) to:\n\n` +
       `  ${summary.fundAddress}\n\n` +
       `This stakes your COCOON payment channel. Recoverable later with\n` +
       DIM("teleton gocoon withdraw <your-address>"),
@@ -48,7 +48,7 @@ async function runInit(): Promise<void> {
     YELLOW
   );
 
-  const sent = await confirm({ message: "Have you sent the TON?", default: false });
+  const sent = await confirm({ message: "Have you sent the GRAM?", default: false });
   if (!sent) {
     console.log(YELLOW("\n  Setup paused. Run `teleton gocoon init` again once funded.\n"));
     return;
@@ -68,7 +68,7 @@ async function runInit(): Promise<void> {
 
 async function runTopup(amountTon: string): Promise<void> {
   await topup(amountTon, GOCOON_DEFAULT_PORT, indent);
-  console.log(`  ${GREEN("ok")} Topped up channel with ${amountTon} TON`);
+  console.log(`  ${GREEN("ok")} Topped up channel with ${amountTon} GRAM`);
 }
 
 async function runWithdraw(destination: string, skipConfirm: boolean): Promise<void> {
@@ -113,7 +113,7 @@ async function runStatus(): Promise<void> {
     try {
       const info = await walletInfo();
       console.log(`  Fund address:  ${info.fundAddress}`);
-      console.log(`  Balance:       ${info.balanceTon} TON`);
+      console.log(`  Balance:       ${info.balanceTon} GRAM`);
     } catch {
       console.log(`  Fund address:  ${DIM("not set up, run `teleton gocoon init`")}`);
     }
@@ -155,8 +155,8 @@ export function registerGocoonCommand(program: Command): void {
 
   gocoon
     .command("topup")
-    .description("Add TON to the payment channel (the runner must be active)")
-    .requiredOption("--amount <ton>", "Amount in TON to add (e.g. 5)")
+    .description("Add GRAM to the payment channel (the runner must be active)")
+    .requiredOption("--amount <gram>", "Amount in GRAM to add (e.g. 5)")
     .action((opts: { amount: string }) => guard(() => runTopup(opts.amount)));
 
   gocoon

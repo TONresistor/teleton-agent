@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useConfigState } from '../hooks/useConfigState';
 import { POLICY_OPTIONS } from '../components/TelegramSettingsPanel';
+import { PageTitle } from '../components/Layout';
 import { AllowLists } from '../components/AllowLists';
 import { ExecSettingsPanel } from '../components/ExecSettingsPanel';
 import { PillTabs } from '../components/PillTabs';
@@ -119,7 +120,7 @@ export function Dashboard() {
   if (loading) {
     return (
       <div className="dashboard-root">
-        <div className="header"><h1>Dashboard</h1><p>System overview</p></div>
+        <div className="header"><PageTitle>Dashboard</PageTitle><p>System overview</p></div>
         <div className="dash-grid">
           <div className="card"><Skeleton width={120} height={24} /><Skeleton width="100%" height={48} style={{ marginTop: 14 }} /></div>
           <div className="card"><Skeleton width={90} height={40} /><Skeleton width="100%" height={48} style={{ marginTop: 14 }} /></div>
@@ -141,7 +142,7 @@ export function Dashboard() {
 
   return (
     <div className="dashboard-root">
-      <div className="header"><h1>Dashboard</h1><p>System overview</p></div>
+      <div className="header"><PageTitle>Dashboard</PageTitle><p>System overview</p></div>
 
       {error && <Alert type="error" message={error} onDismiss={() => setError(null)} style={{ marginBottom: '14px' }} />}
 

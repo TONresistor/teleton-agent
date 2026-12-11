@@ -96,7 +96,7 @@ export const jettonPriceExecutor: ToolExecutor<JettonPriceParams> = async (
     if (priceInfo.priceUSD !== null) {
       message += `Price: $${priceInfo.priceUSD.toFixed(6)}`;
       if (priceInfo.priceTON !== null) {
-        message += ` (${priceInfo.priceTON.toFixed(6)} TON)`;
+        message += ` (${priceInfo.priceTON.toFixed(6)} GRAM)`;
       }
       message += "\n\n";
     }

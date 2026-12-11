@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Telegram Tools - Teleton Agent Documentation</title>
-    <meta name="description" content="Complete reference for all 85 Telegram tools: messaging, chats, contacts, groups, media, interactive, folders, profile, stickers, Stars, and gifts.">
+    <meta name="description" content="Complete reference for all 101 Telegram tools: messaging, chats, contacts, groups, media, memory, interactive, folders, profile, stickers, Stars, and gifts.">
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link href="https://cdn.jsdelivr.net/npm/geist@1.3.1/dist/fonts/geist-sans/style.min.css" rel="stylesheet">
@@ -29,7 +29,7 @@
         <aside class="sidebar" id="sidebar"><nav class="sidebar-nav">
             <div class="nav-section"><div class="nav-section-title">Start Here</div><ul class="nav-list"><div class="nav-list-inner"><li><a href="/index.html" class="nav-link">Introduction</a></li><li><a href="installation.html" class="nav-link">Installation</a></li><li><a href="quickstart.html" class="nav-link">Quick Start</a></li><li><a href="configuration.html" class="nav-link">Configuration</a></li></div></ul></div>
 <div class="nav-section"><div class="nav-section-title">Understand</div><ul class="nav-list"><div class="nav-list-inner"><li><a href="architecture.html" class="nav-link">Architecture</a></li><li><a href="agentic-loop.html" class="nav-link">Agentic Loop</a></li><li><a href="memory-system.html" class="nav-link">Memory System</a></li><li><a href="security.html" class="nav-link">Security</a></li></div></ul></div>
-<div class="nav-section"><div class="nav-section-title">Tools</div><ul class="nav-list"><div class="nav-list-inner"><li><a href="tools-telegram.html" class="nav-link active">Telegram (85)</a></li><li><a href="tools-ton.html" class="nav-link">TON Blockchain (15)</a></li><li><a href="tools-dex.html" class="nav-link">DEX Trading (10)</a></li><li><a href="tools-dns.html" class="nav-link">DNS &amp; Domains (8)</a></li><li><a href="tools-other.html" class="nav-link">Utilities</a></li></div></ul></div>
+<div class="nav-section"><div class="nav-section-title">Tools</div><ul class="nav-list"><div class="nav-list-inner"><li><a href="tools-telegram.html" class="nav-link active">Telegram (101)</a></li><li><a href="tools-ton.html" class="nav-link">TON Blockchain (15)</a></li><li><a href="tools-dex.html" class="nav-link">DEX Trading (10)</a></li><li><a href="tools-dns.html" class="nav-link">DNS &amp; Domains (8)</a></li><li><a href="tools-other.html" class="nav-link">Utilities</a></li></div></ul></div>
 <div class="nav-section"><div class="nav-section-title">Build Plugins</div><ul class="nav-list"><div class="nav-list-inner"><li><a href="plugin-sdk.html" class="nav-link">Plugin SDK</a></li></div></ul></div>
 <div class="nav-section"><div class="nav-section-title">SDK Reference</div><ul class="nav-list"><div class="nav-list-inner"><li><a href="sdk-overview.html" class="nav-link">Overview</a></li><li><a href="sdk-ton.html" class="nav-link">TON Blockchain</a></li><li><a href="sdk-dex.html" class="nav-link">DEX Trading</a></li><li><a href="sdk-dns.html" class="nav-link">DNS &amp; Domains</a></li><li><a href="sdk-telegram.html" class="nav-link">Telegram</a></li><li><a href="sdk-bot.html" class="nav-link">Bot SDK</a></li><li><a href="sdk-utilities.html" class="nav-link">Utilities</a></li><li><a href="sdk-errors.html" class="nav-link">Error Handling</a></li><li><a href="tutorial-payment-bot.html" class="nav-link">Tutorial: Payment Bot</a></li><li><a href="tutorial-dex-bot.html" class="nav-link">Tutorial: DEX Bot</a></li><li><a href="tutorial-inline-bot.html" class="nav-link">Tutorial: Inline Bot</a></li></div></ul></div>
 <div class="nav-section"><div class="nav-section-title">Deploy &amp; Manage</div><ul class="nav-list"><div class="nav-list-inner"><li><a href="deploy-docker.html" class="nav-link">Docker</a></li><li><a href="cli-reference.html" class="nav-link">CLI Reference</a></li></div></ul></div>
@@ -37,7 +37,7 @@
         <main class="main"><article class="content">
 
             <h1>Telegram Tools</h1>
-            <p class="lead">85 tools covering messaging, chats, contacts, groups, media, interactive features, folders, profile, stickers, Stars, and gifts. Tools marked <strong>user</strong> require userbot mode; <strong>bot</strong> requires bot mode.</p>
+            <p class="lead">101 tools covering messaging, chats, contacts, groups, media, memory, interactive features, folders, profile, stickers, Stars, and gifts. Tools marked <strong>user</strong> require userbot mode; <strong>bot</strong> requires bot mode.</p>
 
             <section class="section" id="messaging">
                 <h2>Messaging (16)</h2>
@@ -231,7 +231,7 @@
             </section>
 
             <section class="section" id="chats">
-                <h2>Chats (12)</h2>
+                <h2>Chats (14)</h2>
 
                 <h3 id="telegram_get_dialogs"><code>telegram_get_dialogs</code> <small>user</small></h3>
                 <p>List all conversations with unread counts, sorted by activity.</p>
@@ -273,11 +273,12 @@
                 </table></div>
 
                 <h3 id="telegram_join_channel"><code>telegram_join_channel</code> <small>user · dm-only</small></h3>
-                <p>Join a channel or group by username or invite link.</p>
+                <p>Join a channel or group, or add a broadcast channel to Telegram News.</p>
                 <div class="table-wrapper"><table>
                     <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
                     <tbody>
-                        <tr><td><code>channel</code></td><td>string</td><td>Channel username or invite link</td></tr>
+                        <tr><td><code>channel</code></td><td>string</td><td>Channel username, ID or invite link</td></tr>
+                        <tr><td><code>forNews</code></td><td>boolean?</td><td>Add the channel to News by username or ID (default: false)</td></tr>
                     </tbody>
                 </table></div>
 
@@ -287,6 +288,28 @@
                     <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
                     <tbody>
                         <tr><td><code>channel</code></td><td>string</td><td>Channel ID or username</td></tr>
+                    </tbody>
+                </table></div>
+
+                <h3 id="telegram_get_news_feed"><code>telegram_get_news_feed</code> <small>user · admin</small></h3>
+                <p>Read posts and source links from Telegram News or search the For You feed.</p>
+                <div class="table-wrapper"><table>
+                    <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>feed</code></td><td>string?</td><td><code>added</code> (default) or <code>for_you</code></td></tr>
+                        <tr><td><code>limit</code></td><td>number?</td><td>Number of feed items (default: 20, max: 50)</td></tr>
+                        <tr><td><code>cursor</code></td><td>object?</td><td>Previous <code>nextCursor</code> for older Added posts</td></tr>
+                        <tr><td><code>query</code></td><td>string?</td><td>Search text for <code>for_you</code> only</td></tr>
+                    </tbody>
+                </table></div>
+
+                <h3 id="telegram_set_channel_news"><code>telegram_set_channel_news</code> <small>user · dm-only</small></h3>
+                <p>Add or remove a broadcast channel from News.</p>
+                <div class="table-wrapper"><table>
+                    <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>channel</code></td><td>string</td><td>Channel username or ID</td></tr>
+                        <tr><td><code>enabled</code></td><td>boolean</td><td>True to add, false to remove</td></tr>
                     </tbody>
                 </table></div>
 
@@ -353,7 +376,7 @@
             </section>
 
             <section class="section" id="contacts">
-                <h2>Contacts (5)</h2>
+                <h2>Contacts (6)</h2>
 
                 <h3 id="telegram_get_user_info"><code>telegram_get_user_info</code> <small>user</small></h3>
                 <p>Inspect a user profile by username or ID. Returns name, username, bio, and mutual contact status.</p>
@@ -397,6 +420,15 @@
                     <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
                     <tbody>
                         <tr><td><code>limit</code></td><td>number?</td><td>Max results (default: 20)</td></tr>
+                    </tbody>
+                </table></div>
+
+                <h3 id="telegram_get_wallet_address"><code>telegram_get_wallet_address</code> <small>user · admin</small></h3>
+                <p>Look up the wallet address Telegram publishes for a user.</p>
+                <div class="table-wrapper"><table>
+                    <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>user</code></td><td>string</td><td><code>requester</code> for the message sender, or a Telegram user ID or @username</td></tr>
                     </tbody>
                 </table></div>
             </section>
@@ -555,7 +587,7 @@
             </section>
 
             <section class="section" id="memory">
-                <h2>Memory (4)</h2>
+                <h2>Memory (5)</h2>
 
                 <h3 id="memory_write"><code>memory_write</code> <small>dm-only</small></h3>
                 <p>Save information to agent memory. Persists across conversations.</p>
@@ -585,15 +617,29 @@
                     </tbody>
                 </table></div>
 
-                <h3 id="session_search"><code>session_search</code> <small>dm-only</small></h3>
-                <p>Search past messages in the current chat session.</p>
+                <h3 id="session_search"><code>session_search</code> <small>admin-only</small></h3>
+                <p>Search locally stored messages by keyword across chats. In a DM or group, a Teleton admin can use the returned <code>chatId</code> and <code>messageId</code> with <a href="#session_read_context"><code>session_read_context</code></a>.</p>
                 <div class="table-wrapper"><table>
                     <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
                     <tbody>
                         <tr><td><code>query</code></td><td>string</td><td>Search query</td></tr>
-                        <tr><td><code>limit</code></td><td>number?</td><td>Max results (default: 10)</td></tr>
+                        <tr><td><code>limit</code></td><td>number?</td><td>Maximum result clusters (default 3, max 5)</td></tr>
                     </tbody>
                 </table></div>
+
+                <h3 id="session_read_context"><code>session_read_context</code> <small>admin-only</small></h3>
+                <p>Read the stored messages around a search match in the same chat as the match, including replies without the original keywords. Available to Teleton admins in DMs and groups in both Telegram modes.</p>
+                <div class="table-wrapper"><table>
+                    <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>chatId</code></td><td>string</td><td>Chat ID from a search match or page boundary</td></tr>
+                        <tr><td><code>messageId</code></td><td>string</td><td>Stored message ID within that chat</td></tr>
+                        <tr><td><code>direction</code></td><td>string?</td><td><code>around</code> (default) includes the match and its neighbors. <code>before</code> and <code>after</code> omit the boundary. <code>message</code> reads only the selected message.</td></tr>
+                        <tr><td><code>limit</code></td><td>number?</td><td>Whole number of messages per requested side (default 3, max 5)</td></tr>
+                        <tr><td><code>textOffset</code></td><td>number?</td><td>Unicode character offset for <code>direction: "message"</code> (default 0)</td></tr>
+                    </tbody>
+                </table></div>
+                <p>To page through older or newer messages, pass the IDs from <code>nextBefore</code> or <code>nextAfter</code> with the matching direction. To continue truncated text, reuse that message's IDs with <code>direction: "message"</code> and <code>textOffset</code> set to its <code>nextTextOffset</code>.</p>
             </section>
 
             <section class="section" id="interactive">
@@ -791,7 +837,7 @@
             </section>
 
             <section class="section" id="gifts">
-                <h2>Gifts (13)</h2>
+                <h2>Gifts (16)</h2>
 
                 <h3 id="telegram_get_available_gifts"><code>telegram_get_available_gifts</code></h3>
                 <p>Browse the Star Gift catalog with prices and availability.</p>
@@ -910,10 +956,115 @@
                         <tr><td><code>accept</code></td><td>boolean</td><td><code>true</code> to accept, <code>false</code> to decline</td></tr>
                     </tbody>
                 </table></div>
+
+                <h3 id="telegram_buy_onchain_gift"><code>telegram_buy_onchain_gift</code> <small>user · admin</small></h3>
+                <p>Buy an on-chain gift within the owner-approved budget.</p>
+                <div class="table-wrapper"><table>
+                    <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>slug</code></td><td>string</td><td>Gift slug from t.me/nft/&lt;slug&gt;</td></tr>
+                        <tr><td><code>maxTotalTon</code></td><td>string</td><td>Owner-approved maximum total TON/GRAM, including estimated network fees. Actual network fees may differ from the estimate.</td></tr>
+                    </tbody>
+                </table></div>
+
+                <h3 id="telegram_manage_onchain_gift_sale"><code>telegram_manage_onchain_gift_sale</code> <small>user · admin</small></h3>
+                <p>Change the price of an on-chain gift sale or cancel it.</p>
+                <div class="table-wrapper"><table>
+                    <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>action</code></td><td>set_price | cancel_sale</td><td>Wallet action to perform</td></tr>
+                        <tr><td><code>slug</code></td><td>string</td><td>Gift slug from t.me/nft/&lt;slug&gt;</td></tr>
+                        <tr><td><code>priceTon</code></td><td>string?</td><td>Exact TON/GRAM decimal amount</td></tr>
+                        <tr><td><code>maxTotalTon</code></td><td>string</td><td>Owner-approved maximum total TON/GRAM, including estimated network fees. Actual network fees may differ from the estimate.</td></tr>
+                    </tbody>
+                </table></div>
+
+                <h3 id="telegram_manage_onchain_gift_offer"><code>telegram_manage_onchain_gift_offer</code> <small>user · admin</small></h3>
+                <p>Create, accept, decline or cancel an on-chain gift offer.</p>
+                <div class="table-wrapper"><table>
+                    <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>action</code></td><td>offer | accept | decline | cancel</td><td>Wallet action to perform</td></tr>
+                        <tr><td><code>slug</code></td><td>string?</td><td>Gift slug from t.me/nft/&lt;slug&gt;</td></tr>
+                        <tr><td><code>amountTon</code></td><td>string?</td><td>Exact TON/GRAM decimal amount</td></tr>
+                        <tr><td><code>duration</code></td><td>number?</td><td>Offer validity in seconds (default 86400)</td></tr>
+                        <tr><td><code>offerMsgId</code></td><td>number?</td><td>Offer message ID for an existing offer</td></tr>
+                        <tr><td><code>maxTotalTon</code></td><td>string?</td><td>Owner-approved maximum total TON/GRAM, including estimated network fees. Actual network fees may differ from the estimate.</td></tr>
+                    </tbody>
+                </table></div>
+            </section>
+
+            <section class="section" id="wallet">
+                <h2>Wallet (8)</h2>
+                <p>Requires a linked Telegram Wallet in user mode.</p>
+
+                <h3 id="telegram_wallet_get_state"><code>telegram_wallet_get_state</code> <small>user · admin</small></h3>
+                <p>Read your Telegram Wallet address, public key, raw balance and availability.</p>
+                <p><em>No parameters.</em></p>
+
+                <h3 id="telegram_wallet_get_transactions"><code>telegram_wallet_get_transactions</code> <small>user · admin</small></h3>
+                <p>Read paginated Telegram Wallet history. Amounts and fees are raw protocol units.</p>
+                <div class="table-wrapper"><table>
+                    <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>offset</code></td><td>string?</td><td>Pagination cursor</td></tr>
+                        <tr><td><code>limit</code></td><td>number?</td><td>Maximum results to return</td></tr>
+                        <tr><td><code>inbound</code></td><td>boolean?</td><td>Include incoming transactions</td></tr>
+                        <tr><td><code>outbound</code></td><td>boolean?</td><td>Include outgoing transactions</td></tr>
+                    </tbody>
+                </table></div>
+
+                <h3 id="telegram_wallet_get_transactions_by_ids"><code>telegram_wallet_get_transactions_by_ids</code> <small>user · admin</small></h3>
+                <p>Look up transactions by their Telegram transaction IDs.</p>
+                <div class="table-wrapper"><table>
+                    <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>ids</code></td><td>string[]</td><td>Telegram transaction IDs</td></tr>
+                    </tbody>
+                </table></div>
+
+                <h3 id="telegram_wallet_get_transactions_by_hash"><code>telegram_wallet_get_transactions_by_hash</code> <small>user · admin</small></h3>
+                <p>Look up submitted wallet transactions by message hash.</p>
+                <div class="table-wrapper"><table>
+                    <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>hashes</code></td><td>string[]</td><td>Message hashes</td></tr>
+                    </tbody>
+                </table></div>
+
+                <h3 id="telegram_wallet_get_nfts"><code>telegram_wallet_get_nfts</code> <small>user · admin</small></h3>
+                <p>List NFTs held by your Telegram Wallet.</p>
+                <div class="table-wrapper"><table>
+                    <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>offset</code></td><td>string?</td><td>Pagination cursor</td></tr>
+                        <tr><td><code>limit</code></td><td>number?</td><td>Maximum results to return</td></tr>
+                    </tbody>
+                </table></div>
+
+                <h3 id="telegram_wallet_get_gasless_info"><code>telegram_wallet_get_gasless_info</code> <small>user · admin</small></h3>
+                <p>Read gasless transfer availability, limits and relayer details.</p>
+                <p><em>No parameters.</em></p>
+
+                <h3 id="telegram_wallet_get_existing_balance"><code>telegram_wallet_get_existing_balance</code> <small>user · admin</small></h3>
+                <p>Read the Walt balance indicator and link.</p>
+                <p><em>No parameters.</em></p>
+
+                <h3 id="telegram_wallet_send_transfer"><code>telegram_wallet_send_transfer</code> <small>user · admin</small></h3>
+                <p>Submit an owner-approved TON transfer. Check the transaction status before considering another send.</p>
+                <p>For “send me,” look up the sender’s linked address with <code>telegram_get_wallet_address</code> using <code>user: "requester"</code>. Confirm that address and the amount before sending.</p>
+                <div class="table-wrapper"><table>
+                    <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>to</code></td><td>string</td><td>Exact TON address, Telegram user ID or @username</td></tr>
+                        <tr><td><code>amount</code></td><td>string</td><td>Amount in human TON/GRAM units as an exact decimal string, e.g. '0.1'</td></tr>
+                        <tr><td><code>comment</code></td><td>string?</td><td>Optional transfer comment</td></tr>
+                    </tbody>
+                </table></div>
             </section>
 
             <section class="section" id="stories-tasks">
-                <h2>Stories &amp; Tasks (2)</h2>
+                <h2>Stories &amp; Tasks (3)</h2>
 
                 <h3 id="telegram_send_story"><code>telegram_send_story</code></h3>
                 <p>Post a disappearing story (photo or video).</p>
@@ -926,14 +1077,28 @@
                     </tbody>
                 </table></div>
 
-                <h3 id="telegram_create_scheduled_task"><code>telegram_create_scheduled_task</code></h3>
-                <p>Schedule a task for future execution by the agent.</p>
+                <h3 id="telegram_create_scheduled_task"><code>telegram_create_scheduled_task</code> <small>user · admin</small></h3>
+                <p>Schedule a one-off task or set a daily or interval recurrence. Manage the schedule and view its run history in Tasks.</p>
                 <div class="table-wrapper"><table>
                     <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
                     <tbody>
-                        <tr><td><code>task</code></td><td>string</td><td>Task description/instruction for the agent</td></tr>
-                        <tr><td><code>timestamp</code></td><td>number</td><td>Unix timestamp for execution</td></tr>
-                        <tr><td><code>chatId</code></td><td>string?</td><td>Chat context for the task</td></tr>
+                        <tr><td><code>description</code></td><td>string</td><td>What the agent should do</td></tr>
+                        <tr><td><code>scheduleDate</code></td><td>string?</td><td>One-off execution time in ISO 8601 with a time zone offset</td></tr>
+                        <tr><td><code>scheduleInSeconds</code></td><td>number?</td><td>Delay until a one-off run</td></tr>
+                        <tr><td><code>recurrence</code></td><td>object?</td><td><code>{frequency: "daily", time: "09:00", timezone: "Europe/Madrid"}</code> or <code>{frequency: "interval", everySeconds: 3600}</code>. Use on its own.</td></tr>
+                        <tr><td><code>payload</code></td><td>string?</td><td>JSON for an agent task or a direct read. Put a checklist in <code>instructions</code> for an <code>agent_task</code>.</td></tr>
+                        <tr><td><code>reason</code></td><td>string?</td><td>Why the task was scheduled</td></tr>
+                        <tr><td><code>priority</code></td><td>number?</td><td>Priority from 0 to 10</td></tr>
+                        <tr><td><code>dependsOn</code></td><td>string[]?</td><td>Parent task IDs for a one-off task</td></tr>
+                    </tbody>
+                </table></div>
+                <h3 id="telegram_manage_scheduled_tasks"><code>telegram_manage_scheduled_tasks</code> <small>user · admin</small></h3>
+                <p>List, pause, resume, or cancel your recurring tasks in the current chat.</p>
+                <div class="table-wrapper"><table>
+                    <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>action</code></td><td>string</td><td><code>list</code>, <code>pause</code>, <code>resume</code>, or <code>cancel</code></td></tr>
+                        <tr><td><code>taskId</code></td><td>string?</td><td>Recurring task ID, required for actions other than <code>list</code></td></tr>
                     </tbody>
                 </table></div>
             </section>

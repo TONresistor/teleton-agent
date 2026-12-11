@@ -4,6 +4,8 @@ import { telegramGetChatInfoTool, telegramGetChatInfoExecutor } from "./get-chat
 import { telegramMarkAsReadTool, telegramMarkAsReadExecutor } from "./mark-as-read.js";
 import { telegramJoinChannelTool, telegramJoinChannelExecutor } from "./join-channel.js";
 import { telegramLeaveChannelTool, telegramLeaveChannelExecutor } from "./leave-channel.js";
+import { telegramGetNewsFeedTool, telegramGetNewsFeedExecutor } from "./get-news-feed.js";
+import { telegramSetChannelNewsTool, telegramSetChannelNewsExecutor } from "./set-channel-news.js";
 import { telegramCreateChannelTool, telegramCreateChannelExecutor } from "./create-channel.js";
 import {
   telegramEditChannelInfoTool,
@@ -62,6 +64,20 @@ export const tools: ToolEntry[] = [
   {
     tool: telegramLeaveChannelTool,
     executor: telegramLeaveChannelExecutor,
+    scope: "dm-only",
+    mode: "user",
+    tags: ["admin"],
+  },
+  {
+    tool: telegramGetNewsFeedTool,
+    executor: telegramGetNewsFeedExecutor,
+    minimumAccess: "admin",
+    mode: "user",
+    tags: ["social"],
+  },
+  {
+    tool: telegramSetChannelNewsTool,
+    executor: telegramSetChannelNewsExecutor,
     scope: "dm-only",
     mode: "user",
     tags: ["admin"],

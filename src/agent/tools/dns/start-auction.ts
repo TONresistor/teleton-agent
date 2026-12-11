@@ -26,7 +26,7 @@ export const dnsStartAuctionTool: Tool = {
     }),
     amount: Type.Number({
       description:
-        "Bid amount in TON (must meet minimum: ~100 TON for 4 chars, ~1 TON for 11+ chars)",
+        "Bid amount in GRAM (must meet minimum: ~100 GRAM for 4 chars, ~1 GRAM for 11+ chars)",
       minimum: 1,
     }),
   }),
@@ -99,11 +99,11 @@ export const dnsStartAuctionExecutor: ToolExecutor<DnsStartAuctionParams> = asyn
       success: true,
       data: {
         domain: `${domain}.ton`,
-        amount: `${amount} TON`,
+        amount: `${amount} GRAM`,
         collection: DNS_COLLECTION,
         from: walletData.address,
         txHash: sent.hash,
-        message: `Auction started for ${domain}.ton with ${amount} TON — confirmed on-chain\n  From: ${walletData.address}\n  Collection: ${DNS_COLLECTION}\n  tx ${sent.hash}\n  ${tonExplorerTxUrl(sent.hash)}`,
+        message: `Auction started for ${domain}.ton with ${amount} GRAM — confirmed on-chain\n  From: ${walletData.address}\n  Collection: ${DNS_COLLECTION}\n  tx ${sent.hash}\n  ${tonExplorerTxUrl(sent.hash)}`,
       },
     };
   } catch (error) {

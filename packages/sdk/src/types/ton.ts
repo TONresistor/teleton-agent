@@ -19,11 +19,11 @@ export type TransactionType =
 export interface TonBalance {
   /** Human-readable balance (e.g. "12.50") */
   balance: string;
-  /** Balance in nanoTON as string */
+  /** Balance in nanoGRAM as string */
   balanceNano: string;
 }
 
-/** TON/USD price information */
+/** GRAM/USD price information */
 export interface TonPrice {
   /** Price in USD */
   usd: number;
@@ -33,11 +33,11 @@ export interface TonPrice {
   timestamp: number;
 }
 
-/** Result of a TON send operation */
+/** Result of a GRAM send operation */
 export interface TonSendResult {
   /** On-chain transaction hash (hex), verifiable on TON explorers */
   txRef: string;
-  /** Amount sent in TON */
+  /** Amount sent in GRAM */
   amount: number;
 }
 
@@ -47,7 +47,7 @@ export interface TonTransaction {
   type: TransactionType;
   /** Blockchain transaction hash (hex) */
   hash: string;
-  /** Amount string (e.g. "1.5 TON") */
+  /** Amount string (e.g. "1.5 GRAM") */
   amount?: string;
   /** Sender address */
   from?: string;
@@ -85,7 +85,7 @@ export interface JettonBalance {
   symbol: string;
   /** Token name (e.g. "Tether USD") */
   name: string;
-  /** Token decimals (e.g. 6 for USDT, 9 for TON) */
+  /** Token decimals (e.g. 6 for USDT, 9 for GRAM) */
   decimals: number;
   /** Whether the token is verified on TonAPI */
   verified: boolean;
@@ -251,7 +251,7 @@ export interface NftItem {
 export interface JettonPrice {
   /** Price in USD */
   priceUSD: number | null;
-  /** Price in TON */
+  /** Price in GRAM */
   priceTON: number | null;
   /** 24h change (USD) e.g. "-2.5%" */
   change24h: string | null;
@@ -283,7 +283,7 @@ export interface JettonHistory {
   name: string;
   /** Current price in USD */
   currentPrice: string;
-  /** Current price in TON */
+  /** Current price in GRAM */
   currentPriceTON: string;
   /** Price changes */
   changes: { "24h": string; "7d": string; "30d": string };
@@ -409,7 +409,7 @@ export interface DnsAuction {
   nftAddress: string;
   /** Current owner/bidder */
   owner: string;
-  /** Current highest bid in TON */
+  /** Current highest bid in GRAM */
   lastBid: string;
   /** Auction end time (unix timestamp) */
   endTime: number;
@@ -423,7 +423,7 @@ export interface DnsAuctionResult {
   domain: string;
   /** Whether auction was started successfully */
   success: boolean;
-  /** Initial bid amount in TON */
+  /** Initial bid amount in GRAM */
   bidAmount: string;
 }
 
@@ -431,7 +431,7 @@ export interface DnsAuctionResult {
 export interface DnsBidResult {
   /** Domain name */
   domain: string;
-  /** Bid amount in TON */
+  /** Bid amount in GRAM */
   bidAmount: string;
   /** Whether bid was placed successfully */
   success: boolean;
@@ -473,9 +473,9 @@ export interface DnsSDK {
 
 // ─── Payment Verification Types ─────────────────────────────────
 
-/** Parameters for verifying a TON payment */
+/** Parameters for verifying a GRAM payment */
 export interface SDKVerifyPaymentParams {
-  /** Expected payment amount in TON */
+  /** Expected payment amount in GRAM */
   amount: number;
   /** Expected memo/comment in the transaction (e.g. username, dealId) */
   memo: string;
@@ -491,7 +491,7 @@ export interface SDKPaymentVerification {
   verified: boolean;
   /** Blockchain transaction hash used for replay protection */
   txHash?: string;
-  /** Verified amount in TON */
+  /** Verified amount in GRAM */
   amount?: number;
   /** Sender's wallet address (for auto-payout) */
   playerWallet?: string;
@@ -526,7 +526,7 @@ export interface TonSDK {
   getBalance(address?: string): Promise<TonBalance | null>;
 
   /**
-   * Get current TON/USD price.
+   * Get current GRAM/USD price.
    * Uses TonAPI with CoinGecko fallback. Cached 30s internally.
    *
    * @returns Price info, or null if all sources fail.
@@ -534,13 +534,13 @@ export interface TonSDK {
   getPrice(): Promise<TonPrice | null>;
 
   /**
-   * Send TON to a recipient address.
+   * Send GRAM to a recipient address.
    *
    * WARNING: This performs an irreversible blockchain transaction.
    * Always validate amount and address before calling.
    *
    * @param to — Recipient TON address
-   * @param amount — Amount in TON (e.g. 1.5)
+   * @param amount — Amount in GRAM (e.g. 1.5)
    * @param comment — Optional transaction comment/memo
    * @throws {PluginSDKError} WALLET_NOT_INITIALIZED, INVALID_ADDRESS, OPERATION_FAILED
    */
@@ -556,7 +556,7 @@ export interface TonSDK {
   getTransactions(address: string, limit?: number): Promise<TonTransaction[]>;
 
   /**
-   * Verify a TON payment was received with memo matching and replay protection.
+   * Verify a GRAM payment was received with memo matching and replay protection.
    *
    * Checks recent transactions for a matching payment:
    * - Amount >= expected (1% tolerance for fees)
@@ -621,7 +621,7 @@ export interface TonSDK {
   // ─── Signed Transfers (no broadcast) ────────────────────────
 
   /**
-   * Create a signed TON transfer without broadcasting it.
+   * Create a signed GRAM transfer without broadcasting it.
    *
    * Returns a signed BOC that can be transmitted off-chain (e.g. as an
    * x402 `X-PAYMENT` header). The server or recipient broadcasts the BOC.
@@ -630,7 +630,7 @@ export interface TonSDK {
    * this wallet before the BOC is broadcast (seqno collision).
    *
    * @param to — Recipient TON address
-   * @param amount — Amount in TON (e.g. 0.05)
+   * @param amount — Amount in GRAM (e.g. 0.05)
    * @param comment — Optional transaction comment/memo
    * @throws {PluginSDKError} WALLET_NOT_INITIALIZED, INVALID_ADDRESS, OPERATION_FAILED
    */
@@ -690,16 +690,16 @@ export interface TonSDK {
   // ─── Utilities ─────────────────────────────────────────────
 
   /**
-   * Convert TON amount to nanoTON.
-   * @param amount — Amount in TON (e.g. 1.5)
-   * @returns Amount in nanoTON as bigint
+   * Convert GRAM amount to nanoGRAM.
+   * @param amount — Amount in GRAM (e.g. 1.5)
+   * @returns Amount in nanoGRAM as bigint
    */
   toNano(amount: number | string): bigint;
 
   /**
-   * Convert nanoTON to TON.
-   * @param nano — Amount in nanoTON
-   * @returns Human-readable TON string (e.g. "1.5")
+   * Convert nanoGRAM to GRAM.
+   * @param nano — Amount in nanoGRAM
+   * @returns Human-readable GRAM string (e.g. "1.5")
    */
   fromNano(nano: bigint | string): string;
 
@@ -713,7 +713,7 @@ export interface TonSDK {
   // ─── Jetton Analytics ─────────────────────────────────────────
 
   /**
-   * Get current jetton price in USD and TON with change percentages.
+   * Get current jetton price in USD and GRAM with change percentages.
    * @param jettonAddress — Jetton master contract address
    * @returns Price data, or null if unavailable.
    */
@@ -737,12 +737,12 @@ export interface TonSDK {
   // ─── Low-level Transfer ─────────────────────────────────────────
 
   /**
-   * Send TON to a single address with full control over message parameters.
+   * Send GRAM to a single address with full control over message parameters.
    *
    * WARNING: Irreversible blockchain transaction.
    *
    * @param to — Recipient TON address
-   * @param value — Amount in TON (e.g. 1.5)
+   * @param value — Amount in GRAM (e.g. 1.5)
    * @param opts — Optional body, bounce, stateInit, sendMode
    * @throws {PluginSDKError} WALLET_NOT_INITIALIZED, INVALID_ADDRESS, OPERATION_FAILED
    */

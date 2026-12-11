@@ -24,7 +24,7 @@ interface GetHistoryParams {
 export const telegramGetHistoryTool: Tool = {
   name: "telegram_get_history",
   description:
-    "Retrieve message history from a chat by ID or @username. Returns sender, text, and timestamp per message. Defaults to 50 messages; set limit (max 100) and offsetId for pagination.",
+    "Read message history from one specific Telegram chat, group, or channel by its ID or @username. Returns sender, text, and timestamp. Defaults to 50 messages; use limit (max 100) and offsetId to paginate.",
   category: "data-bearing",
   parameters: Type.Object({
     chatId: Type.String({

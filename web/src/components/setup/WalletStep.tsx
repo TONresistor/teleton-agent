@@ -23,8 +23,16 @@ export function WalletStep({ data, onChange }: StepProps) {
   const [walletStatus, setWalletStatus] = useState<WalletStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
+  const [selectedWalletType, setWalletType] = useState<'tg' | 'w5r1'>(
+    data.walletAction === 'import' ? 'w5r1' : 'tg',
+  );
+  const supportsTelegramWallet = data.telegramMode === 'user';
+  const walletType = supportsTelegramWallet ? selectedWalletType : 'w5r1';
   const [error, setError] = useState('');
   const [mnemonicWords, setMnemonicWords] = useState<string[]>([]);
+  const importWords = data.mnemonic.trim().split(/\s+/);
+  const validImportLength = importWords.length === 24 ||
+    (walletType === 'tg' && importWords.length === 12);
 
   useEffect(() => {
     let cancelled = false;
@@ -46,17 +54,15 @@ export function WalletStep({ data, onChange }: StepProps) {
     setError('');
     try {
       if (data.walletAction === 'import') {
-        const words = data.mnemonic.trim().split(/\s+/);
-        if (words.length !== 24) {
-          setError('Mnemonic must be exactly 24 words.');
-          setActionLoading(false);
+        if (!validImportLength) {
+          setError(walletType === 'tg' ? 'Use a native Telegram recovery phrase of 12 or 24 words.' : 'Mnemonic must be exactly 24 words.');
           return;
         }
-        const result = await setup.importWallet(data.mnemonic.trim());
+        const result = await setup.importWallet(data.mnemonic.trim(), walletType);
         onChange({ ...data, walletAddress: result.address });
-        setMnemonicWords(words);
+        setMnemonicWords(importWords);
       } else {
-        const result = await setup.generateWallet();
+        const result = await setup.generateWallet(walletType);
         onChange({ ...data, walletAddress: result.address });
         setMnemonicWords(result.mnemonic);
       }
@@ -100,6 +106,7 @@ export function WalletStep({ data, onChange }: StepProps) {
                 value={action}
                 checked={data.walletAction === action}
                 onChange={() => {
+                  setWalletType(action === 'import' ? 'w5r1' : 'tg');
                   onChange({ ...data, walletAction: action as 'keep' | 'generate' | 'import', mnemonic: '', mnemonicSaved: false });
                 }}
               />
@@ -113,9 +120,18 @@ export function WalletStep({ data, onChange }: StepProps) {
         </div>
       )}
 
+      {supportsTelegramWallet && data.walletAction !== 'keep' && !showMnemonic && (
+        <div className="form-group">
+          <label htmlFor="wallet-type">Wallet type</label>
+          <select id="wallet-type" value={walletType} onChange={(event) => setWalletType(event.target.value as 'tg' | 'w5r1')}>
+            <option value="tg">TgWallet (Telegram compatible)</option>
+            <option value="w5r1">V5R1</option>
+          </select>
+        </div>
+      )}
       {data.walletAction === 'import' && !showMnemonic && (
         <div className="form-group">
-          <label>Recovery Phrase (24 words)</label>
+          <label>Recovery Phrase ({walletType === 'tg' ? '12 or 24' : '24'} words)</label>
           <textarea
             value={data.mnemonic}
             onChange={(e) => onChange({ ...data, mnemonic: e.target.value })}
@@ -126,8 +142,14 @@ export function WalletStep({ data, onChange }: StepProps) {
         </div>
       )}
 
+      {walletType === 'tg' && data.walletAction !== 'keep' && (
+        <p className="helper-text">
+          If the Telegram account already has a wallet, import its native recovery phrase.
+          A new TgWallet is linked automatically when the account has no wallet.
+        </p>
+      )}
       {actionNeeded && data.walletAction !== 'keep' && (
-        <button onClick={handleAction} disabled={actionLoading || (data.walletAction === 'import' && data.mnemonic.trim().split(/\s+/).length !== 24)} type="button">
+        <button onClick={handleAction} disabled={actionLoading || (data.walletAction === 'import' && !validImportLength)} type="button">
           {actionLoading ? <><span className="spinner sm" /> Working...</> : data.walletAction === 'generate' ? 'Generate Wallet' : 'Import Wallet'}
         </button>
       )}

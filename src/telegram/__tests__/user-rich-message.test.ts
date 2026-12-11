@@ -427,14 +427,14 @@ describe("GramJSUserBridge rich messages", () => {
 
     const sent = await bridge.sendMessage({
       chatId: "123",
-      text: "Voir https://example.com, __init__, foo__bar__baz, Range: $5-$10 et $TON/$USDT.",
+      text: "Voir https://example.com, __init__, foo__bar__baz, Range: $5-$10 et $GRAM/$USDT.",
       replyToId: 7,
     });
 
     expect(sent).toEqual({ id: 654, date: 1_750_000_001, chatId: "123" });
     expect(mocks.invoke).not.toHaveBeenCalled();
     expect(mocks.sendMessage).toHaveBeenCalledWith("123", {
-      message: "Voir https://example.com, __init__, foo__bar__baz, Range: $5-$10 et $TON/$USDT.",
+      message: "Voir https://example.com, __init__, foo__bar__baz, Range: $5-$10 et $GRAM/$USDT.",
       replyTo: 7,
     });
   });

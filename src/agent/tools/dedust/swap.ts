@@ -28,18 +28,18 @@ interface DedustSwapParams {
 export const dedustSwapTool: Tool = {
   name: "dedust_swap",
   description:
-    "Execute a token swap on DeDust. Supports TON<->jetton and jetton<->jetton. Use dedust_quote first to preview.",
+    "Execute a token swap on DeDust. Supports GRAM<->jetton and jetton<->jetton. Use dedust_quote first to preview.",
   parameters: Type.Object({
     from_asset: Type.String({
       description:
-        "Source asset: 'ton' for native TON, or jetton master address (EQ... format). Always pass 'ton' as a string, never an address.",
+        "Source asset: 'ton' for GRAM, or jetton master address (EQ... format). Always pass 'ton' as a string, never an address.",
     }),
     to_asset: Type.String({
       description:
-        "Destination asset: 'ton' for native TON, or jetton master address (EQ... format). Always pass 'ton' as a string, never an address.",
+        "Destination asset: 'ton' for GRAM, or jetton master address (EQ... format). Always pass 'ton' as a string, never an address.",
     }),
     amount: Type.Number({
-      description: "Amount to swap in human-readable units (e.g., 10 for 10 TON or 10 tokens)",
+      description: "Amount to swap in human-readable units (e.g., 10 for 10 GRAM or 10 tokens)",
       minimum: 0.001,
     }),
     pool_type: Type.Optional(
@@ -129,17 +129,17 @@ export const dedustSwapExecutor: ToolExecutor<DedustSwapParams> = async (
       let broadcastError: unknown;
 
       if (isTonInput) {
-        // Check balance for TON swaps
+        // Check balance for GRAM swaps
         const balance = await tonClient.getBalance(Address.parse(walletData.address));
         const requiredAmount = amountIn + toNano(DEDUST_GAS.SWAP_TON_TO_JETTON);
         if (balance < requiredAmount) {
           return {
             success: false,
-            error: `Insufficient balance. Have ${fromNano(balance)} TON, need ~${fromNano(requiredAmount)} TON (including gas).`,
+            error: `Insufficient balance. Have ${fromNano(balance)} GRAM, need ~${fromNano(requiredAmount)} GRAM (including gas).`,
           };
         }
 
-        // TON -> Jetton swap using SDK's sendSwap method
+        // GRAM -> jetton swap using SDK's sendSwap method
         const tonVault = tonClient.open(await factory.getNativeVault());
 
         // Check vault readiness
@@ -147,7 +147,7 @@ export const dedustSwapExecutor: ToolExecutor<DedustSwapParams> = async (
         if (vaultStatus !== ReadinessStatus.READY) {
           return {
             success: false,
-            error: "TON vault not ready",
+            error: "GRAM vault not ready",
           };
         }
 
@@ -163,7 +163,7 @@ export const dedustSwapExecutor: ToolExecutor<DedustSwapParams> = async (
           broadcastError = error;
         }
       } else {
-        // Jetton -> TON/Jetton swap (use normalized address)
+        // Jetton -> GRAM/jetton swap (use normalized address)
         const jettonAddress = Address.parse(fromAssetAddr);
         const jettonVault = tonClient.open(await factory.getJettonVault(jettonAddress));
 
@@ -215,8 +215,8 @@ export const dedustSwapExecutor: ToolExecutor<DedustSwapParams> = async (
       const minOutput = fromUnits(minAmountOut, toDecimals);
       const feeAmount = fromUnits(tradeFee, toDecimals);
 
-      const fromSymbol = isTonInput ? "TON" : "Token";
-      const toSymbol = isTonOutput ? "TON" : "Token";
+      const fromSymbol = isTonInput ? "GRAM" : "Token";
+      const toSymbol = isTonOutput ? "GRAM" : "Token";
 
       return {
         success: true,

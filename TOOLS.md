@@ -1,4 +1,4 @@
-# Tools — 135 total
+# Tools — 152 total
 
 ## Telegram — Messaging (15)
 
@@ -20,7 +20,7 @@
 | `telegram_pin_message` | Pin a message in a chat |
 | `telegram_unpin_message` | Unpin a message or all messages |
 
-## Telegram — Chats (12)
+## Telegram — Chats (14)
 
 | Tool | Description |
 |------|-------------|
@@ -28,8 +28,10 @@
 | `telegram_get_history` | Retrieve message history from a chat |
 | `telegram_get_chat_info` | Get detailed info about a chat/group/channel/user |
 | `telegram_mark_as_read` | Mark messages as read |
-| `telegram_join_channel` | Join a channel or group |
+| `telegram_join_channel` | Join a channel or group, or add a channel to News with `forNews` |
 | `telegram_leave_channel` | Leave a channel or group |
+| `telegram_get_news_feed` | Read Telegram News or search the For You feed with `query` |
+| `telegram_set_channel_news` | Add or remove a channel from the News feed |
 | `telegram_create_channel` | Create a new channel or megagroup |
 | `telegram_edit_channel_info` | Edit channel/group title and description |
 | `telegram_invite_to_channel` | Invite users to a channel or group |
@@ -37,7 +39,7 @@
 | `telegram_check_channel_username` | Check if a username is available for a channel |
 | `telegram_set_channel_username` | Set or remove a channel's public username |
 
-## Telegram — Contacts (5)
+## Telegram — Contacts (6)
 
 | Tool | Description |
 |------|-------------|
@@ -46,6 +48,7 @@
 | `telegram_get_common_chats` | Find shared groups/channels with a user |
 | `telegram_block_user` | Block a user |
 | `telegram_get_blocked` | List blocked users |
+| `telegram_get_wallet_address` | Look up a Telegram-linked wallet address. Use `user: "requester"` for the sender. |
 
 ## Telegram — Groups (7)
 
@@ -71,14 +74,15 @@
 | `vision_analyze` | Analyze an image using the vision LLM |
 | `telegram_transcribe_audio` | Transcribe voice/audio to text |
 
-## Telegram — Memory (4)
+## Telegram — Memory (5)
 
 | Tool | Description |
 |------|-------------|
 | `memory_write` | Save to agent memory (core, persistent, daily) |
 | `memory_read` | Read agent memory |
 | `memory_search` | Search memory/knowledge by keyword |
-| `session_search` | Search past messages in this chat |
+| `session_search` | Search stored session messages by keyword |
+| `session_read_context` | Read messages around a `session_search` match in the same chat |
 
 ## Telegram — Interactive (5)
 
@@ -123,16 +127,16 @@
 | `telegram_get_stars_balance` | Get your Stars balance |
 | `telegram_get_stars_transactions` | Get Stars transaction history |
 
-## Telegram — Gifts (13)
+## Telegram — Gifts (16)
 
 | Tool | Description |
 |------|-------------|
 | `telegram_get_available_gifts` | Browse Star Gift catalog |
-| `telegram_send_gift` | Send a Star Gift to a user |
+| `telegram_get_available_gifts_bot` | Browse the Star Gift catalog in bot mode |
 | `telegram_get_my_gifts` | Get received Star Gifts |
-| `telegram_transfer_collectible` | Transfer a collectible gift |
+| `telegram_get_user_gifts` | List gifts publicly displayed on a user's profile via the Bot API |
 | `telegram_set_collectible_price` | Price a collectible on resale marketplace |
-| `telegram_get_resale_gifts` | Browse collectibles listed for resale |
+| `telegram_get_resale_gifts` | Search resale listings across collections with filters, sorting, and pagination. Fragment supports one collection. |
 | `telegram_buy_resale_gift` | Buy a collectible from resale marketplace |
 | `telegram_set_gift_status` | Set a collectible as emoji status |
 | `telegram_get_collectible_info` | Get Fragment collectible info |
@@ -140,13 +144,32 @@
 | `telegram_get_unique_gift_value` | Appraise a unique NFT gift |
 | `telegram_send_gift_offer` | Send a buy offer on a unique NFT gift |
 | `telegram_resolve_gift_offer` | Accept or decline a gift offer |
+| `telegram_buy_onchain_gift` | Buy an on-chain gift within the owner-approved budget. |
+| `telegram_manage_onchain_gift_sale` | Change the price of an on-chain gift sale or cancel it. |
+| `telegram_manage_onchain_gift_offer` | Create, accept, decline or cancel an on-chain gift offer. |
 
-## Telegram — Stories & Tasks (2)
+## Telegram — Wallet (8)
+
+Requires a linked Telegram Wallet in user mode.
+
+| Tool | Description |
+|------|-------------|
+| `telegram_wallet_get_state` | Read your Telegram Wallet address, public key, raw balance and availability. |
+| `telegram_wallet_get_transactions` | Read paginated Telegram Wallet history. Amounts and fees are raw protocol units. |
+| `telegram_wallet_get_transactions_by_ids` | Look up transactions by their Telegram transaction IDs. |
+| `telegram_wallet_get_transactions_by_hash` | Look up submitted wallet transactions by message hash. |
+| `telegram_wallet_get_nfts` | List NFTs held by your Telegram Wallet. |
+| `telegram_wallet_get_gasless_info` | Read gasless transfer availability, limits and relayer details. |
+| `telegram_wallet_get_existing_balance` | Read the Walt balance indicator and link. |
+| `telegram_wallet_send_transfer` | Submit an owner-approved TON transfer. For “send me,” resolve the requester’s linked wallet before confirming. |
+
+## Telegram — Stories & Tasks (3)
 
 | Tool | Description |
 |------|-------------|
 | `telegram_send_story` | Post a disappearing story |
-| `telegram_create_scheduled_task` | Schedule a task for future execution |
+| `telegram_create_scheduled_task` | Schedule a one-off task or use `recurrence` for daily or interval runs |
+| `telegram_manage_scheduled_tasks` | List, pause, resume, or cancel your recurring tasks in the current chat |
 
 ## Telegram — Bot (1)
 
@@ -154,7 +177,7 @@
 |------|-------------|
 | `telegram_send_buttons` | Send inline keyboard buttons (bot mode) |
 
-## TON Blockchain (16)
+## TON Blockchain (15)
 
 | Tool | Description |
 |------|-------------|
@@ -239,7 +262,14 @@
 |------|-------------|
 | `bot_inline_send` | Send an inline bot result into a chat |
 
-## Exec — System (4, plugin)
+## Tool Search (2)
+
+| Tool | Description |
+|------|-------------|
+| `tool_search` | Find tools by capability |
+| `tool_result_read` | Read a stored tool result |
+
+## Exec — System (4, optional)
 
 | Tool | Description |
 |------|-------------|
@@ -248,12 +278,8 @@
 | `exec_service` | Manage systemd services |
 | `exec_status` | Get server status (disk/RAM/CPU/uptime) |
 
-## Deals — Escrow (5, plugin)
+## TON Proxy (1, optional)
 
 | Tool | Description |
 |------|-------------|
-| `deal_propose` | Create a trade deal with Accept/Decline buttons |
-| `deal_verify_payment` | Verify payment for a deal; auto-executes on success |
-| `deal_status` | Get deal details by ID |
-| `deal_list` | List recent deals |
-| `deal_cancel` | Cancel a deal |
+| `ton_proxy_status` | Check whether the TON Proxy is running |

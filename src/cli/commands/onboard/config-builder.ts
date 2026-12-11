@@ -1,4 +1,8 @@
-import { DEFAULT_TOOL_RAG_ALWAYS_INCLUDE, type Config } from "../../../config/schema.js";
+import {
+  DEFAULT_TOOL_RAG_ALWAYS_INCLUDE,
+  HeartbeatConfigSchema,
+  type Config,
+} from "../../../config/schema.js";
 import type { SupportedProvider } from "../../../config/providers.js";
 import { TELEGRAM_MAX_MESSAGE_LENGTH } from "../../../constants/limits.js";
 
@@ -119,12 +123,7 @@ export function buildConfig(input: BuildConfigInput): Config {
       },
     },
     ton_proxy: { enabled: false, port: 8080 },
-    heartbeat: {
-      enabled: true,
-      interval_ms: 3_600_000,
-      prompt: "Execute your HEARTBEAT.md checklist now. Work through each item using tool calls.",
-      self_configurable: false,
-    },
+    heartbeat: HeartbeatConfigSchema.parse(undefined),
     plugins: {},
     ...(input.provider === "gocoon" && input.gocoonPort
       ? { gocoon: { port: input.gocoonPort } }

@@ -1,3 +1,4 @@
+import { shouldInitializeTelegramWallet } from "../ton/wallet-service.js";
 import type { Config } from "../config/schema.js";
 import { getDatabase } from "../memory/index.js";
 import type { PluginModule } from "../agent/tools/types.js";
@@ -17,6 +18,7 @@ import {
   dispatchPluginMessage,
 } from "./plugin-events.js";
 import { createLogger } from "../utils/logger.js";
+import { TelegramWalletBootstrap } from "../telegram/wallet-bootstrap.js";
 
 const log = createLogger("App");
 
@@ -38,6 +40,7 @@ export class MessagePipeline {
   private callbackHandlerRegistered = false;
   private acceptingMessages = false;
   private messagesProcessed = 0;
+  private walletBootstrap?: TelegramWalletBootstrap;
 
   constructor(deps: MessagePipelineDependencies) {
     this.deps = deps;
@@ -56,6 +59,7 @@ export class MessagePipeline {
 
   setAcceptingMessages(accepting: boolean): void {
     this.acceptingMessages = accepting;
+    if (!accepting) this.walletBootstrap?.stop();
   }
 
   resetMetrics(): void {
@@ -189,7 +193,21 @@ export class MessagePipeline {
 
   private wireUserMode(firstStart: boolean): void {
     const bridge = this.deps.bridge;
-    if (!firstStart || !isUserBridge(bridge)) return;
+    if (!isUserBridge(bridge)) return;
+    if (
+      shouldInitializeTelegramWallet() &&
+      (!this.walletBootstrap || this.walletBootstrap.isStopped)
+    ) {
+      const userClient = bridge.getClient();
+      const bootstrap = new TelegramWalletBootstrap(
+        userClient.getClient(),
+        this.deps.config.telegram.admin_ids[0]
+      );
+      this.walletBootstrap = bootstrap;
+      userClient.setPrivateMessageInterceptor((message) => bootstrap.consume(message));
+      void bootstrap.start();
+    }
+    if (!firstStart) return;
     bridge.onServiceMessage(async (message) => {
       if (!this.acceptingMessages) return;
       try {
@@ -246,9 +264,11 @@ export class MessagePipeline {
             `[ADMIN TASK]\n` +
             `Create a scheduled task using the telegram_create_scheduled_task tool.\n\n` +
             `Guidelines:\n` +
-            `- If the description mentions a specific time or delay, use it as scheduleDate\n` +
+            `- For a repeated task, use recurrence. Use the user's timezone for a daily wall-clock time; ask if it is unclear.\n` +
+            `- For a one-off task, use scheduleDate for a specific time or scheduleInSeconds for a delay\n` +
             `- Otherwise, schedule 1 minute from now for immediate execution\n` +
-            `- For simple operations (check a price, send a message), use a tool_call payload\n` +
+            `- For a fixed recurring message, put the exact text in description and omit payload\n` +
+            `- Use a tool_call payload only for read-only operations such as checking a price\n` +
             `- For complex multi-step tasks, use an agent_task payload with detailed instructions\n` +
             `- Always include a reason explaining why this task is being created\n\n` +
             `Task: "${taskDescription}"`;

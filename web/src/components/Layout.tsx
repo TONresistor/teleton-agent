@@ -1,4 +1,4 @@
-import { Link, useLocation } from 'react-router';
+import { Link, matchPath, useLocation } from 'react-router';
 import { Shell } from './Shell';
 import { AgentControl } from './AgentControl';
 import { ModeSwitch } from './ModeSwitch';
@@ -172,30 +172,50 @@ function NavItem({ to, active, icon, iconColor, label }: NavItemProps) {
       className={`${navLinkHoverClass}${active ? ' active' : ''}`}
       style={active ? navLinkActive : navLinkBase}
     >
-      <span
-        aria-hidden="true"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          width: '24px',
-          height: '24px',
-          flexShrink: 0,
-          borderRadius: '6px',
-          color: '#fff',
-          backgroundColor: iconColor,
-          backgroundImage: 'linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent)',
-          boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.16)',
-        }}
-      >
-        {icon}
-      </span>
+      <NavIcon icon={icon} iconColor={iconColor} />
       {label}
     </Link>
   );
 }
 
+function NavIcon({ icon, iconColor }: { icon: ReactNode; iconColor?: string }) {
+  return (
+    <span className="nav-icon" aria-hidden="true" style={{ backgroundColor: iconColor }}>
+      {icon}
+    </span>
+  );
+}
+
 // ── Navigation ────────────────────────────────────────────────────────────────
+
+const navItems: Omit<NavItemProps, 'active'>[] = [
+  { to: '/',          icon: <IconDashboard />, iconColor: '#249cf0', label: 'Dashboard' },
+  { to: '/tools',     icon: <IconTools />,     iconColor: '#f77b42', label: 'Tools' },
+  { to: '/plugins',   icon: <IconPlugins />,   iconColor: '#8054f5', label: 'Plugins' },
+  { to: '/soul',      icon: <IconSoul />,      iconColor: '#2ac49a', label: 'System Prompt' },
+  { to: '/memory',    icon: <IconMemory />,    iconColor: '#ed5c9d', label: 'Memory' },
+  { to: '/conversations', icon: <IconConversations />, iconColor: '#38b76c', label: 'Chats' },
+  { to: '/wallet',        icon: <IconWallet />,        iconColor: '#269bd9', label: 'Wallet' },
+  { to: '/gocoon',        icon: <IconGocoon />,        iconColor: '#7662df', label: 'Gocoon' },
+  { to: '/workspace', icon: <IconWorkspace />, iconColor: '#efb12b', label: 'Workspace' },
+  { to: '/tasks',     icon: <IconTasks />,     iconColor: '#f18c36', label: 'Tasks' },
+  { to: '/mcp',       icon: <IconMCP />,       iconColor: '#2aafc5', label: 'MCP' },
+  { to: '/hooks',     icon: <IconHooks />,     iconColor: '#e66a83', label: 'Hooks' },
+  { to: '/logs',      icon: <IconLogs />,      iconColor: '#81858e', label: 'Logs' },
+  { to: '/config',    icon: <IconConfig />,    iconColor: '#8b8f97', label: 'Config' },
+];
+
+export function PageTitle({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  const item = navItems.find(({ to }) => matchPath(to, pathname));
+
+  return (
+    <h1>
+      {item && <NavIcon icon={item.icon} />}
+      {children}
+    </h1>
+  );
+}
 
 function DashboardNav() {
   const location = useLocation();
@@ -206,23 +226,6 @@ function DashboardNav() {
     window.location.href = '/';
   };
 
-  const items: Omit<NavItemProps, 'active'>[] = [
-    { to: '/',          icon: <IconDashboard />, iconColor: '#249cf0', label: 'Dashboard' },
-    { to: '/tools',     icon: <IconTools />,     iconColor: '#f77b42', label: 'Tools' },
-    { to: '/plugins',   icon: <IconPlugins />,   iconColor: '#8054f5', label: 'Plugins' },
-    { to: '/soul',      icon: <IconSoul />,      iconColor: '#2ac49a', label: 'System Prompt' },
-    { to: '/memory',    icon: <IconMemory />,    iconColor: '#ed5c9d', label: 'Memory' },
-    { to: '/conversations', icon: <IconConversations />, iconColor: '#38b76c', label: 'Chats' },
-    { to: '/wallet',        icon: <IconWallet />,        iconColor: '#269bd9', label: 'Wallet' },
-    { to: '/gocoon',        icon: <IconGocoon />,        iconColor: '#7662df', label: 'Gocoon' },
-    { to: '/workspace', icon: <IconWorkspace />, iconColor: '#efb12b', label: 'Workspace' },
-    { to: '/tasks',     icon: <IconTasks />,     iconColor: '#f18c36', label: 'Tasks' },
-    { to: '/mcp',       icon: <IconMCP />,       iconColor: '#2aafc5', label: 'MCP' },
-    { to: '/hooks',     icon: <IconHooks />,     iconColor: '#e66a83', label: 'Hooks' },
-    { to: '/logs',      icon: <IconLogs />,      iconColor: '#81858e', label: 'Logs' },
-    { to: '/config',    icon: <IconConfig />,    iconColor: '#8b8f97', label: 'Config' },
-  ];
-
   return (
     <>
       {/* Hover styles injected once */}
@@ -231,15 +234,10 @@ function DashboardNav() {
           color: var(--text-primary) !important;
           background: var(--bg-glass-hover) !important;
         }
-        .nav-link-hover svg {
-          width: 16px;
-          height: 16px;
-          flex-shrink: 0;
-        }
       `}</style>
 
       <nav style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-        {items.map(({ to, icon, iconColor, label }) => (
+        {navItems.map(({ to, icon, iconColor, label }) => (
           <NavItem key={to} to={to} active={p === to} icon={icon} iconColor={iconColor} label={label} />
         ))}
       </nav>

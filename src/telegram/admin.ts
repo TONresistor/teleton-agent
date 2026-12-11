@@ -298,7 +298,7 @@ export class AdminHandler {
     if (!result) return "❌ Failed to fetch balance.";
 
     const friendly = Address.parse(address).toString({ bounceable: false });
-    return `💎 **${result.balance} TON**\n📍 \`${friendly}\``;
+    return `💎 **${result.balance} GRAM**\n📍 \`${friendly}\``;
   }
 
   getBootstrapContent(): string | null {

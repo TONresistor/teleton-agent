@@ -24,7 +24,7 @@ export const dnsBidTool: Tool = {
       description: "Domain name (with or without .ton extension)",
     }),
     amount: Type.Number({
-      description: "Bid amount in TON (must be >= 105% of current bid)",
+      description: "Bid amount in GRAM (must be >= 105% of current bid)",
       minimum: 1,
     }),
   }),
@@ -92,7 +92,7 @@ export const dnsBidExecutor: ToolExecutor<DnsBidParams> = async (
         if (amount < minBid) {
           return {
             success: false,
-            error: `Bid too low. Current bid: ${currentBid} TON. Minimum required: ${minBid.toFixed(2)} TON (+5%)`,
+            error: `Bid too low. Current bid: ${currentBid} GRAM. Minimum required: ${minBid.toFixed(2)} GRAM (+5%)`,
           };
         }
       }
@@ -114,7 +114,7 @@ export const dnsBidExecutor: ToolExecutor<DnsBidParams> = async (
     const { keyPair, contract } = opened;
 
     const sent = await withTxLock(async () => {
-      // Send bid (just TON, no body needed for bids - op=0 is implicit)
+      // Send bid (just GRAM, no body needed for bids - op=0 is implicit)
       return sendWalletTx(client, contract, {
         secretKey: keyPair.secretKey,
         messages: [
@@ -136,11 +136,11 @@ export const dnsBidExecutor: ToolExecutor<DnsBidParams> = async (
       success: true,
       data: {
         domain: fullDomain,
-        amount: `${amount} TON`,
+        amount: `${amount} GRAM`,
         nftAddress,
         from: walletData.address,
         txHash: sent.hash,
-        message: `Bid placed on ${fullDomain}: ${amount} TON — confirmed on-chain\n  From: ${walletData.address}\n  NFT: ${nftAddress}\n  tx ${sent.hash}\n  ${tonExplorerTxUrl(sent.hash)}`,
+        message: `Bid placed on ${fullDomain}: ${amount} GRAM — confirmed on-chain\n  From: ${walletData.address}\n  NFT: ${nftAddress}\n  tx ${sent.hash}\n  ${tonExplorerTxUrl(sent.hash)}`,
       },
     };
   } catch (error) {

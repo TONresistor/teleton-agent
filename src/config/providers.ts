@@ -201,7 +201,7 @@ const PROVIDER_REGISTRY = {
     credentialMode: "none",
     envVar: "",
     keyPrefix: null,
-    keyHint: "No API key, pays in TON",
+    keyHint: "No API key, pays in GRAM",
     consoleUrl: "https://github.com/TONresistor/gocoon",
     defaultModel: "Qwen/Qwen3-32B",
     utilityModel: "Qwen/Qwen3-32B",

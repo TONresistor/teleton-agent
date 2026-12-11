@@ -30,8 +30,9 @@ export const toolSearchTool: Tool = {
   description:
     "Search for available tools by describing what you need to do. " +
     "Returns matching tools with their full parameter schemas so you can call them. " +
-    "Use when you need a capability not in your current tool set. " +
-    "Examples: 'send a sticker', 'check TON balance', 'create a poll', 'manage DNS'.",
+    "Use when you need a capability not in your current tool set. Search before asking the user for information a tool could look up. " +
+    "Keep the requested asset name in the search query. Search for GRAM transfers and balances as GRAM. Use the telegram.wallet namespace for Telegram Wallet and linked recipient addresses. " +
+    "Examples: 'send a sticker', 'send GRAM to a Telegram user', 'create a poll', 'manage DNS'.",
   category: "data-bearing",
   parameters: Type.Object({
     query: Type.String({
