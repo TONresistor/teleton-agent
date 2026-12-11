@@ -143,7 +143,7 @@ describe("Telegram wallet transfers", () => {
 
   it("signs the matching wallet and submits a single RPC without exposing the key", async () => {
     const result = await sendTelegramWalletTransfer(client, params);
-    expect(result.status).toBe("submitted");
+    expect(result).toMatchObject({ status: "submitted", telegramStatus: "pending", txHash: null });
     expect(send).toHaveBeenCalledTimes(1);
     const request = send.mock.calls[0][0] as Api.wallet.SendTransfer;
     expect(request).toBeInstanceOf(Api.wallet.SendTransfer);
@@ -156,6 +156,37 @@ describe("Telegram wallet transfers", () => {
     expect(JSON.stringify(result)).not.toContain(words.join(" "));
     expect(JSON.parse(readFileSync(pendingFile, "utf8")).messageHash).toBe("receipt-hash");
   });
+  it.each([
+    [false, "sent"],
+    [true, "failed"],
+  ])(
+    "uses the Telegram receipt for a transaction with failed=%s",
+    async (failed, telegramStatus) => {
+      send.mockResolvedValue(
+        new Api.UpdateShort({
+          date: 0,
+          update: new Api.UpdateSentWalletTransaction({
+            msgHash: "receipt-hash",
+            transaction: new Api.WalletTransaction({
+              id: "transaction-id",
+              txHash: "transaction-hash",
+              failed,
+              amount: toLong("100000000"),
+              fee: toLong(1),
+              date: 0,
+              peer: new Api.WalletTransactionPeerUnsupported(),
+            }),
+          }),
+        })
+      );
+      await expect(sendTelegramWalletTransfer(client, params)).resolves.toMatchObject({
+        telegramStatus,
+        txHash: "transaction-hash",
+      });
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(invoke).toHaveBeenCalledExactlyOnceWith(expect.any(Api.wallet.GetState));
+    }
+  );
   it("refuses a missing signing key before broadcasting", async () => {
     rmSync(keyFile);
     await expect(sendTelegramWalletTransfer(client, params)).rejects.toThrow(

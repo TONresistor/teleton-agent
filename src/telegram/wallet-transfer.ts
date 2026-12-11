@@ -331,7 +331,7 @@ async function sendWalletTransaction(
       const receipt = updates.find((update) => update instanceof Api.UpdateSentWalletTransaction);
       if (!(receipt instanceof Api.UpdateSentWalletTransaction) || !receipt.msgHash) {
         return {
-          status: "unknown",
+          status: "unknown" as const,
           ...pending,
           warning:
             "Telegram returned no usable transfer receipt. Do not resend; inspect transaction status.",
@@ -339,12 +339,19 @@ async function sendWalletTransaction(
       }
       pending.messageHash = receipt.msgHash;
       writeFileSync(PENDING_FILE, JSON.stringify(pending), { mode: 0o600 });
+      const transaction = receipt.transaction;
+      const telegramStatus = transaction?.failed
+        ? ("failed" as const)
+        : transaction?.txHash
+          ? ("sent" as const)
+          : ("pending" as const);
       return {
-        status: "submitted",
+        status: "submitted" as const,
         ...pending,
         estimatedNetworkFeeTon: estimatedFee,
-        transactionId: receipt.transaction?.id ?? null,
-        txHash: receipt.transaction?.txHash ?? null,
+        telegramStatus,
+        transactionId: transaction?.id ?? null,
+        txHash: transaction?.txHash ?? null,
         warning:
           "Submitted to Telegram; on-chain completion must be checked separately. Do not resend this payment.",
       };
@@ -355,7 +362,7 @@ async function sendWalletTransaction(
         throw error;
       }
       return {
-        status: "unknown",
+        status: "unknown" as const,
         ...pending,
         warning: `Submission outcome is unknown: ${getErrorMessage(error)}. Do not resend; inspect transaction status.`,
       };
