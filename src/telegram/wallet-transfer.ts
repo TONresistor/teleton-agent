@@ -18,7 +18,7 @@ import { Api, type TelegramClient } from "telegram";
 import { TELETON_ROOT } from "../workspace/paths.js";
 import { getCachedTonClient, getTelegramWalletSigningKeys } from "../ton/wallet-service.js";
 import { withTxLock } from "../ton/tx-lock.js";
-import { randomLong } from "../utils/gramjs-bigint.js";
+import { randomLong, toLong } from "../utils/gramjs-bigint.js";
 import { getErrorMessage } from "../utils/errors.js";
 import { NativeTelegramWallet } from "./wallet-protocol.js";
 import { getTelegramWalletBootstrap } from "./wallet-bootstrap.js";
@@ -120,6 +120,39 @@ export function sendTelegramWalletMessages(client: TelegramClient, params: Contr
   return sendWalletTransaction(client, params);
 }
 
+export async function resolveTelegramWalletUser(client: TelegramClient, identifier: string) {
+  const target = /^\d+$/.test(identifier)
+    ? new Api.PeerUser({ userId: toLong(identifier) })
+    : identifier;
+  const user = await client.getEntity(target);
+  if (!(user instanceof Api.User) || user.bot || user.deleted) {
+    throw new Error("The target must be an accessible human Telegram user");
+  }
+  if (target instanceof Api.PeerUser && user.id.toString() !== target.userId.toString()) {
+    throw new Error("Telegram returned a different user than requested");
+  }
+  const peer = await client.getInputEntity(user);
+  const inputUser =
+    peer instanceof Api.InputPeerSelf
+      ? new Api.InputUserSelf()
+      : peer instanceof Api.InputPeerUser
+        ? new Api.InputUser({ userId: peer.userId, accessHash: peer.accessHash })
+        : null;
+  if (!inputUser) throw new Error("Could not resolve the user's Telegram access credentials");
+  if (inputUser instanceof Api.InputUser && inputUser.userId.toString() !== user.id.toString()) {
+    throw new Error("Telegram returned access credentials for a different user");
+  }
+  const result = await client.invoke(
+    new Api.wallet.GetUserAddresses({ id: [inputUser], addresses: [] })
+  );
+  const userId = user.id.toString();
+  const address =
+    result.addresses.find(
+      (entry) => entry.userId?.toString() === userId && entry.address.length > 0
+    )?.address ?? null;
+  return { userId, username: user.username ?? null, address, inputUser };
+}
+
 export function sendTelegramWalletTransfer(
   client: TelegramClient,
   params: { to: string; amount: string; comment?: string }
@@ -172,24 +205,11 @@ async function sendWalletTransaction(
       } catch {
         if (!/^@\w+$/.test(target) && !/^\d+$/.test(target))
           throw new Error("Recipient must be a TON address, Telegram user ID or @username");
-        const user = await client.getEntity(target);
-        if (!(user instanceof Api.User) || user.bot || user.deleted)
-          throw new Error("Recipient must be an accessible human Telegram user");
-        const peer = await client.getInputEntity(user);
-        if (peer instanceof Api.InputPeerUser)
-          userId = new Api.InputUser({ userId: peer.userId, accessHash: peer.accessHash });
-        else if (peer instanceof Api.InputPeerSelf) userId = new Api.InputUserSelf();
-        else throw new Error("Could not resolve recipient");
-        const result = await client.invoke(
-          new Api.wallet.GetUserAddresses({ id: [userId], addresses: [] })
-        );
-        const entry = result.addresses.find(
-          (item) => item.userId?.toString() === user.id.toString()
-        );
-        if (!entry?.address)
+        const linked = await resolveTelegramWalletUser(client, target);
+        if (!linked.address)
           throw new Error("Telegram returned no wallet address for the recipient");
-        recipient = Address.parse(entry.address);
-        if (peer instanceof Api.InputPeerSelf) userId = new Api.InputUserEmpty();
+        recipient = Address.parse(linked.address);
+        if (!(linked.inputUser instanceof Api.InputUserSelf)) userId = linked.inputUser;
       }
 
       prepared = {

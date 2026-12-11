@@ -1,8 +1,7 @@
 import { Type } from "@sinclair/typebox";
-import { Api } from "telegram";
 import type { Tool, ToolExecutor, ToolResult } from "../../types.js";
 import { getClient } from "../../../../sdk/telegram-utils.js";
-import { toLong } from "../../../../utils/gramjs-bigint.js";
+import { resolveTelegramWalletUser } from "../../../../telegram/wallet-transfer.js";
 import { walletError } from "../wallet/reads.js";
 
 interface GetWalletAddressParams {
@@ -37,44 +36,14 @@ export const telegramGetWalletAddressExecutor: ToolExecutor<GetWalletAddressPara
       return { success: false, error: "Could not identify the sender's Telegram account" };
     }
     const identifier = user === "requester" ? String(context.senderId) : user;
-    const target = /^\d+$/.test(identifier)
-      ? new Api.PeerUser({ userId: toLong(identifier) })
-      : identifier;
-    const client = getClient(context.bridge);
-    const entity = await client.getEntity(target);
-    if (!(entity instanceof Api.User)) {
-      return {
-        success: false,
-        error: "The target must be a Telegram user, not a group or channel",
-      };
-    }
-    if (target instanceof Api.PeerUser && entity.id.toString() !== target.userId.toString()) {
-      return { success: false, error: "Telegram returned a different user than requested" };
-    }
-    const peer = await client.getInputEntity(entity);
-    if (!(peer instanceof Api.InputPeerUser) && !(peer instanceof Api.InputPeerSelf)) {
-      return { success: false, error: "Could not resolve the user's Telegram access credentials" };
-    }
-    const result = await client.invoke(
-      new Api.wallet.GetUserAddresses({
-        id: [
-          peer instanceof Api.InputPeerSelf
-            ? new Api.InputUserSelf()
-            : new Api.InputUser({ userId: peer.userId, accessHash: peer.accessHash }),
-        ],
-        addresses: [],
-      })
-    );
-    const wallet = result.addresses.find(
-      (entry) => entry.userId?.toString() === entity.id.toString() && entry.address.length > 0
-    );
+    const wallet = await resolveTelegramWalletUser(getClient(context.bridge), identifier);
     return {
       success: true,
       data: {
-        userId: entity.id.toString(),
-        username: entity.username ?? null,
-        available: !!wallet,
-        address: wallet?.address ?? null,
+        userId: wallet.userId,
+        username: wallet.username,
+        available: wallet.address !== null,
+        address: wallet.address,
         source: "telegram.wallet.getUserAddresses",
       },
     };

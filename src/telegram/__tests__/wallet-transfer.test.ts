@@ -4,8 +4,10 @@ import { join } from "node:path";
 import { Api, type TelegramClient } from "telegram";
 import { keyPairFromSeed, mnemonicNew, mnemonicToPrivateKey } from "@ton/crypto";
 import { WalletContractV4, WalletContractV5R1 } from "@ton/ton";
-import { beginCell, Cell, loadMessage } from "@ton/core";
+import { Address, beginCell, Cell, loadMessage, loadMessageRelaxed } from "@ton/core";
 import { toLong } from "../../utils/gramjs-bigint.js";
+import { telegramWalletSendExecutor } from "../../agent/tools/telegram/wallet/send-transfer.js";
+import type { ToolContext } from "../../agent/tools/types.js";
 
 const mocks = vi.hoisted(() => ({
   root: `/tmp/teleton-wallet-transfer-${process.pid}`,
@@ -32,8 +34,12 @@ let wallet: WalletContractV4;
 let state: Api.WalletState;
 const send = vi.fn();
 const invoke = vi.fn();
+const getEntity = vi.fn();
+const getInputEntity = vi.fn();
 const client = {
   invoke,
+  getEntity,
+  getInputEntity,
   getSender: async () => ({ send }),
   session: { dcId: 2 },
 } as unknown as TelegramClient;
@@ -82,6 +88,75 @@ afterAll(() => {
 });
 
 describe("Telegram wallet transfers", () => {
+  it.each(["@alice", "42"])(
+    "sends to the linked wallet and keeps the Telegram identity for %s",
+    async (to) => {
+      const destination = Address.parseRaw(`0:${"ab".repeat(32)}`);
+      getEntity.mockResolvedValue(new Api.User({ id: toLong(42), username: "alice" }));
+      getInputEntity.mockResolvedValue(
+        new Api.InputPeerUser({ userId: toLong(42), accessHash: toLong(99) })
+      );
+      invoke.mockImplementation(async (request) =>
+        request instanceof Api.wallet.GetState
+          ? state
+          : new Api.wallet.UserAddresses({
+              addresses: [
+                new Api.WalletUserAddress({
+                  userId: toLong(42),
+                  address: destination.toString(),
+                  publicKey: Buffer.alloc(32),
+                }),
+              ],
+              users: [],
+            })
+      );
+      const context = {
+        bridge: {
+          getMode: () => "user",
+          getClient: () => ({ getClient: () => client }),
+        },
+      } as unknown as ToolContext;
+
+      await expect(
+        telegramWalletSendExecutor({ to, amount: "0.1" }, context)
+      ).resolves.toMatchObject({ success: true, data: { status: "pending" } });
+
+      expect(getEntity).toHaveBeenCalledExactlyOnceWith(
+        to === "42" ? new Api.PeerUser({ userId: toLong(42) }) : to
+      );
+      expect(send).toHaveBeenCalledTimes(1);
+      const request = send.mock.calls[0][0] as Api.wallet.SendTransfer;
+      expect(request.userId).toBeInstanceOf(Api.InputUser);
+      expect((request.userId as Api.InputUser).userId.toString()).toBe("42");
+      expect((request.userId as Api.InputUser).accessHash.toString()).toBe("99");
+      const message = loadMessage(Cell.fromBoc(request.dataNormal)[0].beginParse());
+      const outgoing = loadMessageRelaxed(message.body.refs[0].beginParse());
+      expect(outgoing.info.type).toBe("internal");
+      if (outgoing.info.type === "internal") {
+        expect(outgoing.info.dest.equals(destination)).toBe(true);
+        expect(outgoing.info.value.coins).toBe(100_000_000n);
+        expect(outgoing.info.bounce).toBe(false);
+      }
+    }
+  );
+
+  it("refuses a Telegram recipient with no linked wallet", async () => {
+    getEntity.mockResolvedValue(new Api.User({ id: toLong(42) }));
+    getInputEntity.mockResolvedValue(
+      new Api.InputPeerUser({ userId: toLong(42), accessHash: toLong(99) })
+    );
+    invoke.mockImplementation(async (request) =>
+      request instanceof Api.wallet.GetState
+        ? state
+        : new Api.wallet.UserAddresses({ addresses: [], users: [] })
+    );
+
+    await expect(sendTelegramWalletTransfer(client, { ...params, to: "42" })).rejects.toThrow(
+      "no wallet address"
+    );
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it.each([false, true])(
     "uses in-memory native keys and checks the active wallet before sending (changed=%s)",
     async (changed) => {
@@ -148,6 +223,7 @@ describe("Telegram wallet transfers", () => {
     const request = send.mock.calls[0][0] as Api.wallet.SendTransfer;
     expect(request).toBeInstanceOf(Api.wallet.SendTransfer);
     expect(request.userId).toBeInstanceOf(Api.InputUserEmpty);
+    expect(getEntity).not.toHaveBeenCalled();
     expect(request.dataGasless).toBeUndefined();
     const message = loadMessage(Cell.fromBoc(request.dataNormal)[0].beginParse());
     expect(message.info.type).toBe("external-in");
