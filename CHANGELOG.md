@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-11
+
+### Added
+
+- Link Telegram Wallet to check balances, manage on-chain gifts, and send GRAM to Telegram users without typing a wallet address. Confirm the amount and destination before sending.
+- Create and manage recurring tasks and reminders from Telegram.
+- Read the Telegram News and For You feeds, and search within the For You feed.
+- Search session history, retrieve source messages, and read surrounding context.
+- Add GPT-6.2 Sol and Astra model options.
+
+### Changed
+
+- Disable the heartbeat by default.
+- Expand Telegram gift resale search and improve gift listings and price display.
+- Display monetary amounts in GRAM across wallet tools, gifts, transactions, and the WebUI.
+- Refresh WebUI page icons and the theme toggle.
+- Update GramJS to 2.39.0 and pi-ai to 1.5.2.
+
+### Fixed
+
+- Use the Telegram Wallet receipt to report whether a transfer was sent, is pending, or failed.
+- Fix recurring text reminders and unsupported prompt-cache fields on Cerebras.
+
+### Security
+
+- Update vulnerable XML and lint dependencies.
+
 ## [0.11.9] - 2026-11-07
 
 ### Changed
