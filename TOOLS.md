@@ -182,7 +182,7 @@ Requires a linked Telegram Wallet in user mode.
 | Tool | Description |
 |------|-------------|
 | `ton_get_address` | Get your TON wallet address |
-| `ton_get_balance` | Check your TON balance |
+| `ton_get_balance` | Check GRAM by TON `address` or Telegram `user` (user mode only). Use `user: "requester"` for the sender. Omit both for the agent wallet. |
 | `ton_price` | Fetch TON/USD market price |
 | `ton_send` | Transfer TON to an address |
 | `ton_get_transactions` | Fetch tx history for an address |

@@ -58,6 +58,8 @@
 
 See [TOOLS.md](TOOLS.md) for the tool list.
 
+Admins can check a GRAM balance by TON address. In user mode, ask for “my GRAM balance” to check the wallet linked to your Telegram account, or specify an @username or Telegram user ID.
+
 With Telegram Wallet linked, “send me” uses the requester's Telegram wallet address and asks for confirmation before sending.
 
 ### Advanced Capabilities

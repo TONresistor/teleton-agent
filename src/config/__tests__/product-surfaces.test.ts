@@ -135,6 +135,17 @@ describe("current product surfaces", () => {
     );
   });
 
+  it("documents both optional GRAM balance targets", () => {
+    const source = readFileSync(join(ROOT, "docs-sdk/pages/tools-ton.html"), "utf8");
+    const section = source.split('<h3 id="ton_get_balance">')[1].split("<h3")[0];
+    const entry = tonTools.find(({ tool }) => tool.name === "ton_get_balance");
+    for (const name of ["address", "user"]) {
+      expect(entry?.tool.parameters.properties[name].type).toBe("string");
+      expect(section).toContain(`<code>${name}</code></td><td>string?</td>`);
+    }
+    expect(section).toContain("<code>requester</code>");
+  });
+
   it("documents the requester option for Telegram wallet address lookup", () => {
     const source = readFileSync(join(ROOT, "docs-sdk/pages/tools-telegram.html"), "utf8");
     const [, section] = source.split('<h3 id="telegram_get_wallet_address">');
