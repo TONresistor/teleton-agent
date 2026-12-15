@@ -13,11 +13,7 @@ import { getErrorMessage } from "../../utils/errors.js";
 import { createLogger } from "../../utils/logger.js";
 import type { CompletedToolCall } from "../telegram-send-state.js";
 import { summarizeToolParams } from "../runtime-utils.js";
-import {
-  attachArtifactReference,
-  serializeToolResult,
-  truncateToolResult,
-} from "../tool-result-truncator.js";
+import { serializeToolResult, truncateToolResult } from "../tool-result-truncator.js";
 import type { ToolRegistry } from "../tools/registry.js";
 import type { ToolContext } from "../tools/types.js";
 
@@ -33,6 +29,7 @@ export interface ToolPlan {
 
 export interface ToolExecResult {
   result: { success: boolean; data?: unknown; error?: string };
+  contextData?: unknown;
   durationMs: number;
   attempted?: boolean;
   execError?: { message: string; stack?: string };
@@ -221,22 +218,22 @@ export async function recordToolResults(
       },
     });
 
-    const fullResultText = serializeToolResult(exec.result);
-    let resultText = truncateToolResult(exec.result, MAX_TOOL_RESULT_SIZE);
-    if (fullResultText.length > MAX_TOOL_RESULT_SIZE) {
+    const contextResult =
+      exec.contextData === undefined ? exec.result : { ...exec.result, data: exec.contextData };
+    let resultText = serializeToolResult(contextResult);
+    if (resultText.length > MAX_TOOL_RESULT_SIZE) {
+      let artifact;
       try {
-        const artifact = createToolResultArtifact(sink.db, {
+        artifact = createToolResultArtifact(sink.db, {
           sessionId: sink.sessionId,
           chatId: sink.chatId,
           toolName: block.name,
-          content: fullResultText,
+          content: resultText,
         });
-        resultText = attachArtifactReference(resultText, artifact);
       } catch (error) {
         log.error({ err: error }, `Failed to persist large result for ${block.name}`);
       }
-    }
-    if (resultText.includes('"_truncated":true')) {
+      resultText = truncateToolResult(contextResult, resultText.length, artifact);
       log.warn(`Tool result too large, truncated to ${resultText.length} chars`);
     }
 
@@ -302,6 +299,8 @@ export function injectDiscoveredTools(
       available.length > 0
         ? "These tools are now available. Call them directly."
         : "No additional tools could be loaded in this context.";
+    // The model already receives the schemas via active tools. Keep them for hooks only.
+    exec.contextData = { ...data, tools: available.map(({ name }) => ({ name })) };
   }
   return injected;
 }
