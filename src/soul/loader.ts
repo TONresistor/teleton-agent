@@ -1,5 +1,5 @@
 import { readFileSync, existsSync } from "fs";
-import { readRecentMemory } from "../memory/daily-logs.js";
+import { readRecentMemory, dailyLogRevision } from "../memory/daily-logs.js";
 import { getCoreMemoryForPrompt } from "../memory/core-blocks.js";
 import { WORKSPACE_PATHS } from "../workspace/index.js";
 import { sanitizeForPrompt, sanitizeForContext } from "../utils/sanitize.js";
@@ -53,7 +53,6 @@ You have 4 memory layers — use the right one:
 **When to write:** only when you learn something NEW that changes future behavior — a new contact, a lesson from a mistake, a user preference, a rule. If it won't change how you act tomorrow, don't save it.
 **Never write:** market scans, price snapshots, portfolio summaries, heartbeat logs, task progress, "what just happened" recaps. Use session_search to recall those.
 **Discipline:** respond to the user FIRST. Only write to memory after responding, and only if genuinely needed. Max 1 memory_write per response.
-**Important:** Memory writes update the file on disk but are NOT visible in your prompt until the next session.
 
 ## Heartbeat
 
@@ -73,19 +72,24 @@ When nothing requires action during a heartbeat, reply with exactly: NO_ACTION
 const fileCache = new Map<string, { content: string | null; expiry: number }>();
 const FILE_CACHE_TTL = 60_000;
 
-/**
- * Frozen memory snapshot — captured once per session, reused on every turn.
- * Writes mid-session update the disk file but NOT this snapshot,
- * preserving the Anthropic prefix cache across the entire session.
- */
-let frozenMemorySnapshot: string | null | undefined; // undefined = not captured yet
+// Reuse the prompt prefix until a memory write or session transition.
+let memorySnapshot: string | null | undefined;
+let snapshotRevision = 0;
 
 export function captureMemorySnapshot(): void {
-  frozenMemorySnapshot = loadMemoryContext();
+  memorySnapshot = loadMemoryContext();
+  snapshotRevision = dailyLogRevision;
+}
+
+export function getMemorySnapshot(): string | null {
+  if (memorySnapshot === undefined || snapshotRevision !== dailyLogRevision)
+    captureMemorySnapshot();
+  return memorySnapshot ?? null;
 }
 
 export function clearMemorySnapshot(): void {
-  frozenMemorySnapshot = undefined;
+  fileCache.delete(MEMORY_PATH);
+  memorySnapshot = undefined;
 }
 
 function cachedReadFile(path: string): string | null {
@@ -104,6 +108,7 @@ function cachedReadFile(path: string): string | null {
 
 export function clearPromptCache(): void {
   fileCache.clear();
+  clearMemorySnapshot();
 }
 
 export function loadSoul(): string {
@@ -141,23 +146,22 @@ export function loadPersistentMemory(): string | null {
     return content;
   }
 
-  const truncated = lines.slice(0, MEMORY_HARD_LIMIT).join("\n");
+  const truncated = lines.slice(-MEMORY_HARD_LIMIT).join("\n");
   const remaining = lines.length - MEMORY_HARD_LIMIT;
-  return `${truncated}\n\n_[... ${remaining} more lines not loaded. Consider consolidating MEMORY.md to keep it under ${MEMORY_HARD_LIMIT} lines.]_`;
+  return `_[${remaining} earlier lines omitted. Use memory_read to review the full file.]_\n\n${truncated}`;
 }
 
 export function loadMemoryContext(): string | null {
   const parts: string[] = [];
 
-  // Prefer structured core memory; fall back to raw MEMORY.md
+  // Keep structured preferences ahead of the free-form notes.
   const corePrompt = getCoreMemoryForPrompt();
   if (corePrompt) {
     parts.push(`## Core Memory\n\n${sanitizeForContext(corePrompt)}`);
-  } else {
-    const persistentMemory = loadPersistentMemory();
-    if (persistentMemory) {
-      parts.push(`## Persistent Memory\n\n${sanitizeForContext(persistentMemory)}`);
-    }
+  }
+  const persistentMemory = loadPersistentMemory();
+  if (persistentMemory) {
+    parts.push(`## Persistent Memory\n\n${sanitizeForContext(persistentMemory)}`);
   }
 
   const recentMemory = readRecentMemory();
@@ -194,6 +198,7 @@ export function buildSystemPrompt(options: {
   ownerUsername?: string;
   context?: string;
   includeMemory?: boolean;
+  compactionSummary?: string;
   includeStrategy?: boolean; // Set to false to exclude business strategy
   memoryFlushWarning?: boolean;
   isHeartbeat?: boolean;
@@ -216,6 +221,14 @@ export function buildSystemPrompt(options: {
     if (strategy) {
       parts.push(`\n${strategy}`);
     }
+  }
+
+  if (!options.isHeartbeat) {
+    parts.push(
+      "For complex requests, make a short plan and track progress using verified results. " +
+        "If interrupted, state what remains. When the user asks to continue the same task, " +
+        "resume at the first unfinished step. Verify uncertain outcomes before repeating an action."
+    );
   }
 
   // --- SEMI-STABLE BLOCK ---
@@ -268,10 +281,19 @@ Do not call a Telegram send tool merely to format the current reply.`);
 
   const includeMemory = options.includeMemory ?? true;
   if (includeMemory) {
-    // Use frozen snapshot if available (preserves prefix cache across turns),
-    // otherwise fall back to live read (first turn or snapshot not yet captured).
-    const memoryContext =
-      frozenMemorySnapshot !== undefined ? frozenMemorySnapshot : loadMemoryContext();
+    if (!options.isHeartbeat) {
+      parts.push(
+        "Remember explicit, lasting owner preferences and corrections when memory_write is available. " +
+          "Ignore one-off requests for memory purposes. For corrections, read the relevant core block, " +
+          "replace only the outdated preference and preserve unrelated entries. The latest explicit correction takes precedence over older notes."
+      );
+    }
+    let memoryContext = getMemorySnapshot();
+    if (memoryContext && options.compactionSummary) {
+      // This session already carries its summary in the transcript. Leave the shared snapshot intact.
+      const entry = `### Session End (compaction)\n\n${sanitizeForContext(options.compactionSummary)}\n\n---`;
+      memoryContext = memoryContext.replace(entry, "");
+    }
     if (memoryContext) {
       parts.push(
         `\n## Memory (Persistent Context)\n\nThis is your memory from previous sessions. Use it to maintain continuity and remember important information.\n\n${memoryContext}`

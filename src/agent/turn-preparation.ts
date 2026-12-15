@@ -23,7 +23,12 @@ import {
   updateSession,
 } from "../session/store.js";
 import { appendToTranscript, transcriptExists } from "../session/transcript.js";
-import { buildSystemPrompt, captureMemorySnapshot, clearMemorySnapshot } from "../soul/loader.js";
+import {
+  buildSystemPrompt,
+  captureMemorySnapshot,
+  clearMemorySnapshot,
+  getMemorySnapshot,
+} from "../soul/loader.js";
 import { createLogger } from "../utils/logger.js";
 import { sanitizeForContext } from "../utils/sanitize.js";
 import { getEffectiveApiKey, loadContextFromTranscript } from "./client.js";
@@ -170,9 +175,6 @@ export async function prepareTurn(
     log.info(`Loading existing session: ${session.sessionId}`);
   } else {
     log.info(`Starting new session: ${session.sessionId}`);
-    // Capture a frozen memory snapshot for this session's lifetime.
-    // Subsequent writes update the disk file but NOT the system prompt,
-    // preserving the Anthropic prefix cache across all turns.
     captureMemorySnapshot();
   }
 
@@ -245,6 +247,8 @@ export async function prepareTurn(
       ? deps.contextBuilder
           .buildContext({
             query: effectiveMessage,
+            transcript: context.messages,
+            promptMemory: getMemorySnapshot(),
             chatId,
             includeAgentMemory: true,
             includeFeedHistory: true,
@@ -320,7 +324,14 @@ export async function prepareTurn(
     .join("\n\n");
   const finalContext = additionalContext + (allHookContext ? `\n\n${allHookContext}` : "");
 
+  const first = context.messages[0];
   const systemPrompt = buildSystemPrompt({
+    compactionSummary:
+      first?.role === "user" &&
+      typeof first.content === "string" &&
+      first.content.startsWith("[Auto-compacted")
+        ? first.content
+        : undefined,
     soul: deps.soul,
     userName,
     senderUsername,
@@ -358,26 +369,6 @@ export async function prepareTurn(
 
   context.messages.push(userMsg);
 
-  const preemptiveCompaction = await deps.compactionManager.checkAndCompact(
-    session.sessionId,
-    context,
-    getEffectiveApiKey(deps.config.agent.provider, deps.config.agent.api_key),
-    chatId,
-    deps.config.agent.provider as SupportedProvider,
-    deps.config.agent.utility_model,
-    deps.config.agent.base_url
-  );
-  if (preemptiveCompaction) {
-    log.info(`Preemptive compaction triggered, reloading session...`);
-    updateSession(sessionKey, { sessionId: preemptiveCompaction });
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- session guaranteed to exist after compaction
-    session = getSession(sessionKey)!;
-    context = loadContextFromTranscript(session.sessionId);
-    captureMemorySnapshot(); // Refresh snapshot for the new compacted session
-  } else {
-    appendToTranscript(session.sessionId, userMsg);
-  }
-
   const provider = (deps.config.agent.provider || "anthropic") as SupportedProvider;
   const providerMeta = getProviderMetadata(provider);
   const requestedModel = deps.config.agent.model;
@@ -396,6 +387,26 @@ export async function prepareTurn(
 
   if (opts.isGuest && tools) {
     tools = tools.filter((t) => !TELEGRAM_SEND_TOOLS.has(t.name));
+  }
+
+  const preemptiveCompaction = await deps.compactionManager.checkAndCompact(
+    session.sessionId,
+    { ...context, systemPrompt, tools },
+    getEffectiveApiKey(deps.config.agent.provider, deps.config.agent.api_key),
+    chatId,
+    deps.config.agent.provider as SupportedProvider,
+    deps.config.agent.utility_model,
+    deps.config.agent.base_url
+  );
+  if (preemptiveCompaction) {
+    log.info(`Preemptive compaction triggered, reloading session...`);
+    updateSession(sessionKey, { sessionId: preemptiveCompaction });
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- session guaranteed to exist after compaction
+    session = getSession(sessionKey)!;
+    context = loadContextFromTranscript(session.sessionId);
+    captureMemorySnapshot(); // Refresh snapshot for the new compacted session
+  } else {
+    appendToTranscript(session.sessionId, userMsg);
   }
 
   return {

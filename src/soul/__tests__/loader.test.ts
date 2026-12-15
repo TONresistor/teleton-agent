@@ -25,6 +25,7 @@ vi.mock("fs", () => ({
 }));
 
 vi.mock("../../memory/daily-logs.js", () => ({
+  dailyLogRevision: 0,
   readRecentMemory: vi.fn().mockReturnValue(null),
 }));
 
@@ -102,6 +103,23 @@ describe("buildSystemPrompt() heartbeat section", () => {
 // ── Restructured prompt sections ─────────────────────────────────────────────
 
 describe("buildSystemPrompt() restructured sections", () => {
+  it("keeps newly appended notes when persistent memory exceeds the prompt limit", () => {
+    mockExistsSync.mockImplementation((path) => path === WORKSPACE_PATHS.MEMORY);
+    mockReadFileSync.mockReturnValue("old note\n" + "filler\n".repeat(149) + "latest correction");
+    const prompt = buildSystemPrompt({ soul: "test" });
+    expect(prompt).toContain("latest correction");
+    expect(prompt).not.toContain("old note");
+    expect(prompt).toContain("earlier lines omitted");
+  });
+
+  it("guides complex requests even with a custom soul and leaves heartbeats alone", () => {
+    const prompt = buildSystemPrompt({ soul: "Custom" });
+    expect(prompt).toContain("For complex requests");
+    expect(prompt).toContain("resume at the first unfinished step");
+    expect(prompt).toContain("Verify uncertain outcomes");
+    expect(buildSystemPrompt({ isHeartbeat: true })).not.toContain("For complex requests");
+  });
+
   it("includes safety reminder as last section (recency bias)", () => {
     const prompt = buildSystemPrompt({});
     expect(prompt).toContain("<reminder>");

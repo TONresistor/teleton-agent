@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, afterAll, describe, it, expect, vi } from "vitest";
 import Database from "better-sqlite3";
-import { readFileSync, mkdirSync, rmSync } from "node:fs";
+import { readFileSync, readdirSync, mkdirSync, rmSync } from "node:fs";
 const testHome = vi.hoisted(() => {
   const p = `/tmp/teleton-runtime-regression-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   process.env.TELETON_HOME = p;
@@ -29,6 +29,8 @@ import {
   flushAllTranscripts,
   getTranscriptPath,
 } from "../../session/transcript.js";
+import { memoryWriteExecutor } from "../tools/telegram/memory/memory-write.js";
+import { buildSystemPrompt } from "../../soul/loader.js";
 import { CompactionManager } from "../../memory/compaction.js";
 import { prepareTurn } from "../../agent/turn-preparation.js";
 import {
@@ -385,6 +387,26 @@ describe("Minimal harness regressions", () => {
     );
     expect(result.kind).toBe("ready");
     if (result.kind !== "ready") return;
+    expect(mocks.complete).toHaveBeenCalledOnce();
+    const archives = readdirSync(`${testHome}/memory`).map((name) =>
+      readFileSync(`${testHome}/memory/${name}`, "utf8")
+    );
+    const archive = archives.find((content) => content.includes(result.turn.session.sessionId));
+    expect(archive).toContain("summary");
+    expect(archive).toContain("CURRENT_ONCE_SENTINEL");
+    const next = await prepareTurn({ chatId: "compact", userMessage: "continue" }, Date.now(), {
+      config: config(),
+      soul: "test",
+      compactionManager: new CompactionManager({ enabled: false }),
+      contextBuilder: null,
+      embedder: null,
+      toolRegistry: null,
+      getMemoryStats: () => ({ totalMessages: 0, totalChats: 0, knowledgeChunks: 0 }),
+    });
+    if (next.kind !== "ready") throw new Error("Expected a resumed session");
+    expect(next.turn.systemPrompt).not.toContain("[Auto-compacted 2 messages]");
+    expect(next.turn.context.messages[0].content).toContain("[Auto-compacted 2 messages]");
+    expect(buildSystemPrompt({ soul: "another chat" })).toContain("[Auto-compacted 2 messages]");
     await flushAllTranscripts();
     const rows = readFileSync(getTranscriptPath(result.turn.session.sessionId), "utf8")
       .trim()
@@ -395,5 +417,26 @@ describe("Minimal harness regressions", () => {
         (row) => typeof row.content === "string" && row.content.includes("CURRENT_ONCE_SENTINEL")
       )
     ).toHaveLength(1);
+  });
+
+  it("refreshes core, persistent and daily memory after a write in the same session", async () => {
+    const prompt = () => buildSystemPrompt({ soul: "Custom" });
+    const ctx = { isGroup: false } as never;
+    expect(prompt()).toContain("preserve unrelated entries");
+    for (const preference of ["Morning reports", "Evening reports"]) {
+      const result = await memoryWriteExecutor(
+        { target: "core", block_name: "preferences", content: preference },
+        ctx
+      );
+      expect(result.success).toBe(true);
+      expect(prompt()).toContain(preference);
+    }
+    expect(prompt()).not.toContain("Morning reports");
+    for (const target of ["persistent", "daily"] as const) {
+      const content = `Saved in ${target}`;
+      expect((await memoryWriteExecutor({ target, content }, ctx)).success).toBe(true);
+      expect(prompt()).toContain(content);
+      expect(prompt()).toContain("Evening reports");
+    }
   });
 });

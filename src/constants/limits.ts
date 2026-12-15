@@ -57,10 +57,6 @@ export const ADAPTIVE_CHUNK_RATIO_BASE = 0.4;
 export const ADAPTIVE_CHUNK_RATIO_MIN = 0.15;
 export const ADAPTIVE_CHUNK_RATIO_TRIGGER = 0.1;
 
-// ─── Session Memory Hook ────────────────────────────────────────
-export const SESSION_SLUG_RECENT_MESSAGES = 10;
-export const SESSION_SLUG_MAX_TOKENS = 50;
-
 // ─── Observation Masking ────────────────────────────────────────
 export const MASKING_KEEP_RECENT_COUNT = 10;
 export const RESULT_TRUNCATION_THRESHOLD = 4_000;
