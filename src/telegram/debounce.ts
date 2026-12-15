@@ -17,6 +17,7 @@ interface DebounceConfig {
 
 export class MessageDebouncer {
   private buffers: Map<string, DebounceBuffer> = new Map();
+  private readonly groupFlushes = new Map<string, Promise<void>>();
   private maxDebounceMs: number;
   private readonly maxBufferSize: number;
 
@@ -48,7 +49,8 @@ export class MessageDebouncer {
       const key = message.chatId;
       if (this.buffers.has(key)) {
         log.debug(`[Debouncer] Flushing pending buffer for ${key} before immediate processing`);
-        await this.flushKey(key);
+        await Promise.all([this.flushKey(key), this.processMessages([message])]);
+        return;
       }
       log.debug(`[Debouncer] Processing immediately (no debounce)`);
       await this.processMessages([message]);
@@ -63,10 +65,12 @@ export class MessageDebouncer {
         log.debug(
           `[Debouncer] Buffer full for ${key} (${existing.messages.length}/${this.maxBufferSize}), flushing`
         );
-        await this.flushKey(key);
+        // Detach the full batch and install its successor before yielding.
+        const flushing = this.flushKey(key);
         const newBuffer: DebounceBuffer = { messages: [message], timer: null };
         this.buffers.set(key, newBuffer);
         this.resetTimer(key, newBuffer);
+        await flushing;
       } else {
         existing.messages.push(message);
         log.debug(
@@ -128,7 +132,23 @@ export class MessageDebouncer {
     await this.processMessages(buffer.messages);
   }
 
-  private async processMessages(messages: TelegramMessage[]): Promise<void> {
+  private processMessages(messages: TelegramMessage[]): Promise<void> {
+    const first = messages[0];
+    if (!first.isGroup) return this.deliver(messages);
+
+    // Keep batches in arrival order so a later offset cannot skip earlier messages.
+    const key = first.chatId;
+    const previous = this.groupFlushes.get(key) ?? Promise.resolve();
+    const current = previous
+      .then(() => this.deliver(messages))
+      .finally(() => {
+        if (this.groupFlushes.get(key) === current) this.groupFlushes.delete(key);
+      });
+    this.groupFlushes.set(key, current);
+    return current;
+  }
+
+  private async deliver(messages: TelegramMessage[]): Promise<void> {
     const sorted = messages.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
 
     log.debug(`[Debouncer] Processing ${sorted.length} message(s)`);
@@ -142,8 +162,7 @@ export class MessageDebouncer {
 
   async flushAll(): Promise<void> {
     const keys = Array.from(this.buffers.keys());
-    for (const key of keys) {
-      await this.flushKey(key);
-    }
+    await Promise.all(keys.map((key) => this.flushKey(key)));
+    await Promise.all(this.groupFlushes.values());
   }
 }

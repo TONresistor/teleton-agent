@@ -109,6 +109,20 @@ afterEach(async () => {
 });
 
 describe("Minimal harness regressions", () => {
+  it("does not claim success when a tool fails and the model returns no text", async () => {
+    const { runtime, effect } = runtimeWithAction(2);
+    effect.mockRejectedValueOnce(new Error("Action failed"));
+    mocks.complete.mockResolvedValueOnce(toolAnswer()).mockResolvedValueOnce(answer(""));
+    const result = await runtime.processMessage({
+      chatId: "empty-after-failure",
+      userMessage: "perform action",
+      toolContext: { bridge: bridge(), db: mocks.db, config: config(), senderId: 1 },
+    });
+    expect(result.toolCalls?.[0].result?.success).toBe(false);
+    expect(result.content).toContain("couldn't generate a final response");
+    expect(result.content).not.toContain("I executed");
+  });
+
   it("uses the fallback immediately when the primary quota is exhausted", async () => {
     const cfg = config();
     cfg.agent.fallbacks = [{ provider: "openai", model: "gpt-4.1", api_key: "fallback-key" }];
@@ -307,6 +321,27 @@ describe("Minimal harness regressions", () => {
     expect(effect).toHaveBeenCalledTimes(1);
     expect(mocks.db.prepare("SELECT COUNT(*) AS n FROM action_executions").get().n).toBe(1);
   });
+  it("keeps a streamed silent reply out of both previews and final messages", async () => {
+    mocks.stream.mockReturnValue({
+      result: async () => answer("__SILENT__"),
+      async *[Symbol.asyncIterator]() {
+        yield { type: "text_delta", delta: "__SIL" };
+        yield { type: "text_delta", delta: "ENT__" };
+      },
+    });
+    const b = bridge();
+    await new AgentRuntime(config(), "test").processMessage({
+      chatId: "1",
+      userMessage: "no reply needed",
+      streamToChat: { chatId: "1", bridge: b, mode: "replace" },
+    });
+    expect(b.bot.api.sendMessage).not.toHaveBeenCalled();
+    expect(b.bot.api.sendMessageDraft.mock.calls.every((call: unknown[]) => call[2] === " ")).toBe(
+      true
+    );
+    expect(b.activeDraftIds.size).toBe(0);
+  });
+
   it("C05: complete runtime plus actual bot sender publishes final text once", async () => {
     const text = "A".repeat(4000) + "TAIL";
     mocks.stream.mockImplementation(() => ({

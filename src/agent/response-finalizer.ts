@@ -62,9 +62,9 @@ export async function finalizeAgentResponse(
   let content = loop.forcedContent ?? (accumulatedTexts.join("\n").trim() || finalResponse.text);
   const sentToCurrentChat = totalToolCalls.some((call) => sentSuccessfullyToChat(call, chatId));
 
-  if (!content && totalToolCalls.length > 0 && !sentToCurrentChat) {
+  if (!content.trim() && totalToolCalls.length > 0 && !sentToCurrentChat) {
     log.warn("Empty response after tool calls - generating fallback");
-    content = "I executed the requested action but couldn't generate a response. Please try again.";
+    content = "I couldn't generate a final response. Please check the outcome before trying again.";
   } else if (!content && sentToCurrentChat) {
     log.info("Response sent via Telegram tool - no additional text needed");
     content = "";
