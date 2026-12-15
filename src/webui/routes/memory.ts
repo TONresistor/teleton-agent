@@ -13,7 +13,7 @@ import type {
 import { apiError } from "../http.js";
 
 function resolveMemoryFile(sourceKey: string): string | undefined {
-  if (sourceKey !== "MEMORY.md" && !/^memory\/[^/\\]+\.md$/i.test(sourceKey)) return undefined;
+  if (!/^(?:workspace\/)?(?:MEMORY\.md|memory\/[^/\\]+\.md)$/.test(sourceKey)) return undefined;
 
   const root = realpathSync(TELETON_ROOT);
   const candidates = [sourceKey];

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,6 +42,36 @@ function embedder(model = "new-model"): EmbeddingProvider {
 }
 
 describe("persisted embedding upgrades", () => {
+  it("indexes both roots and keeps corrections even with identical vectors", async () => {
+    const db = openMemory().getDb();
+    const indexer = new KnowledgeIndexer(db, directory, embedder(), true);
+    mkdirSync(join(directory, "memory"));
+    mkdirSync(join(directory, "workspace", "memory"), { recursive: true });
+    writeFileSync(join(directory, "MEMORY.md"), "Daily report morning");
+    writeFileSync(join(directory, "memory", "session.md"), "Daily   report morning");
+    writeFileSync(join(directory, "workspace", "MEMORY.md"), "Daily report evening");
+    writeFileSync(join(directory, "workspace", "memory", "2026-01-01.md"), "Other note");
+    expect(await indexer.indexAll()).toEqual({ indexed: 4, skipped: 0 });
+    const results = await indexer.search("report", [0, 1, 0], 5);
+    expect(results).toHaveLength(3);
+    expect(results.some((r) => r.text.endsWith("morning"))).toBe(true);
+    expect(results).toContainEqual(
+      expect.objectContaining({
+        text: "Daily report evening",
+        path: "workspace/MEMORY.md",
+        startLine: 1,
+      })
+    );
+    expect(
+      db
+        .prepare("SELECT memory_type FROM knowledge WHERE path = 'workspace/memory/2026-01-01.md'")
+        .get()
+    ).toEqual({ memory_type: "episodic" });
+    db.exec("UPDATE knowledge SET status = 'superseded' WHERE path = 'MEMORY.md'");
+    expect(await indexer.indexAll()).toEqual({ indexed: 1, skipped: 3 });
+    expect(await indexer.indexAll()).toEqual({ indexed: 0, skipped: 4 });
+  });
+
   it("survives vector-enabled to none to vector-enabled without loading vec0 in none mode", async () => {
     const oldProvider = embedder("old-model");
     const initial = openMemory();
