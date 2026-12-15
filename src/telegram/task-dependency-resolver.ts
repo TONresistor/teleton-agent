@@ -172,6 +172,22 @@ export class TaskDependencyResolver {
     }
   }
 
+  async retry(id: string, senderId: number, chatId: string): Promise<string> {
+    const handler = localHandlers.get(this.bridge);
+    if (!handler) throw new Error("Task handler unavailable");
+    const retry = this.taskStore.retryFailed(id, senderId, chatId);
+    if (retry.status === "in_progress") {
+      // The creating turn can hold the same session until this tool returns.
+      void handler.executeRecurring(retry).catch((error) => {
+        log.error({ err: error, taskId: retry.id }, "Retry dispatch failed");
+        this.taskStore.failTask(retry.id, "Retry dispatch failed");
+      });
+    } else if (!(await this.triggerTask(retry.id))) {
+      throw new Error("Could not trigger retry. Check task history.");
+    }
+    return retry.id;
+  }
+
   /**
    * Trigger a task by sending [TASK:uuid] message to Saved Messages
    */

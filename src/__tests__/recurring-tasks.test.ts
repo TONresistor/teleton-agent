@@ -463,6 +463,158 @@ describe("recurring task lifecycle", () => {
     expect(await manage({ action: "list" }, context)).toMatchObject({ data: { tasks: [] } });
   });
 
+  it("moves a daily report and skips only the requested weekend in the original timezone", async () => {
+    vi.setSystemTime(new Date("2026-12-04T07:00:00Z"));
+    const store = getRecurringTaskStore(db);
+    const recurrence = { frequency: "daily", time: "09:00", timezone: "Europe/Madrid" } as const;
+    const { id: taskId } = store.create(template, recurrence);
+    const manage = telegramManageScheduledTasksExecutor;
+    const ctx = { db, chatId: template.originChatId, senderId: 42 } as never;
+    expect(
+      await manage(
+        { action: "reschedule", taskId, recurrence: { ...recurrence, time: "10:00" } },
+        ctx
+      )
+    ).toMatchObject({
+      success: true,
+      data: { task: { id: taskId, nextRunAt: "2026-12-04T09:00:00.000Z" } },
+    });
+    expect(
+      (await manage({ action: "pause", taskId, pauseUntil: "2026-12-07T00:00:00" }, ctx)).success
+    ).toBe(false);
+    expect(
+      (
+        await manage(
+          {
+            action: "pause",
+            taskId,
+            pauseFrom: "2026-12-05T00:00:00+01:00",
+            pauseUntil: "2026-12-07T00:00:00+01:00",
+          },
+          ctx
+        )
+      ).success
+    ).toBe(true);
+    const friday = store.claimDue(seconds("2026-12-04T09:00:00Z"))!;
+    getTaskStore(db).completeTask(friday.id);
+    expect(store.claimDue(seconds("2026-12-06T09:00:00Z"))).toBeUndefined();
+    expect(store.nextDue()).toBe(seconds("2026-12-07T09:00:00Z"));
+    expect(store.claimDue(store.nextDue()!)?.description).toBe(template.description);
+  });
+
+  it("preserves interval alignment across pauses and supports early resume", async () => {
+    const store = getRecurringTaskStore(db);
+    const { id: taskId } = store.create(template, interval);
+    const ctx = { db, chatId: template.originChatId, senderId: 42 } as never;
+    const manage = telegramManageScheduledTasksExecutor;
+    await manage({ action: "pause", taskId, pauseUntil: "2026-12-05T08:03:00Z" }, ctx);
+    expect(store.nextDue()).toBe(seconds("2026-12-05T08:03:00Z"));
+    await manage({ action: "resume", taskId }, ctx);
+    expect(store.nextDue()).toBe(seconds("2026-12-05T08:01:00Z"));
+    await manage({ action: "pause", taskId }, ctx);
+    await manage(
+      { action: "reschedule", taskId, recurrence: { ...interval, everySeconds: 300 } },
+      ctx
+    );
+    expect(store.nextDue()).toBeUndefined();
+    await manage({ action: "resume", taskId }, ctx);
+    expect(store.nextDue()).toBe(seconds("2026-12-05T08:05:00Z"));
+  });
+
+  it.each([true, false])(
+    "scopes history and retries a failure only once (recurring %s)",
+    async (recurring) => {
+      const store = getRecurringTaskStore(db);
+      const tasks = getTaskStore(db);
+      const schedule = recurring ? store.create(template, interval) : undefined;
+      const failed = recurring ? store.claimDue(store.nextDue()!)! : tasks.createTask(template);
+      tasks.failTask(failed.id, "source unavailable");
+      vi.advanceTimersByTime(65_000);
+      const next = store.nextDue();
+      const bridge = {
+        getMode: () => "user",
+        getOwnUserId: () => 42n,
+        sendMessage: vi.fn(async () => ({ id: 17 })),
+      };
+      const processMessage = vi.fn(async () => ({ content: "retried" }));
+      new ScheduledTaskHandler(
+        { getToolRegistry: () => ({}), processMessage } as never,
+        bridge as never,
+        { telegram: { admin_ids: [42], group_policy: "open" } } as never
+      );
+      const ctx = { db, bridge, chatId: template.originChatId, senderId: 42, isGroup: true };
+      const manage = telegramManageScheduledTasksExecutor;
+      const retry = { action: "retry", taskId: failed.id } as const;
+      for (const other of [
+        { ...ctx, senderId: 43 },
+        { ...ctx, chatId: "another" },
+      ]) {
+        expect(await manage({ action: "history" }, other as never)).toMatchObject({
+          data: { runs: [] },
+        });
+        expect((await manage(retry, other as never)).success).toBe(false);
+        if (schedule)
+          expect(
+            (
+              await manage(
+                {
+                  action: "reschedule",
+                  taskId: schedule.id,
+                  recurrence: { ...interval, everySeconds: 300 },
+                },
+                other as never
+              )
+            ).success
+          ).toBe(false);
+      }
+      expect(await manage({ action: "history", failedOnly: true }, ctx as never)).toMatchObject({
+        data: { runs: [{ runId: failed.id, error: "source unavailable" }] },
+      });
+      const result = await manage(retry, ctx as never);
+      expect(result.success).toBe(true);
+      const { runId } = result.data as { runId: string };
+      await vi.waitFor(() => expect(tasks.getTask(runId)?.status).toBe("done"));
+      expect(tasks.getTask(failed.id)?.status).toBe("failed");
+      expect((await manage(retry, ctx as never)).success).toBe(false);
+      expect(processMessage).toHaveBeenCalledOnce();
+      expect(store.nextDue()).toBe(next);
+      if (schedule)
+        expect(store.getRuns(schedule.id)?.map((run) => run.status)).toEqual(["done", "failed"]);
+      const interrupted = tasks.createTask(template);
+      tasks.startTask(interrupted.id);
+      tasks.recoverInterruptedTasks();
+      expect(
+        (await manage({ action: "retry", taskId: interrupted.id }, ctx as never)).success
+      ).toBe(false);
+    }
+  );
+
+  it("rearms a schedule when a manual retry finishes after the next due time", async () => {
+    const store = getRecurringTaskStore(db);
+    const tasks = getTaskStore(db);
+    store.create(template, interval);
+    vi.advanceTimersByTime(61_000);
+    const failed = store.claimDue(Math.floor(Date.now() / 1000))!;
+    tasks.failTask(failed.id, "offline");
+    const retry = tasks.retryFailed(failed.id, 42, template.originChatId);
+    const scheduled = vi.fn(async () => {});
+    runner = new RecurringTaskRunner(store, scheduled);
+    runner.start();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(scheduled).not.toHaveBeenCalled();
+    const handler = new ScheduledTaskHandler(
+      {
+        getToolRegistry: () => ({}),
+        processMessage: async () => ({ content: "__SILENT__" }),
+      } as never,
+      {} as never,
+      { telegram: { admin_ids: [42], group_policy: "open" } } as never
+    );
+    await handler.executeRecurring(retry);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(scheduled).toHaveBeenCalledOnce();
+  });
+
   it("exposes task management to admins in DMs and groups", () => {
     const registry = new ToolRegistry("user");
     registerAllTools(registry);

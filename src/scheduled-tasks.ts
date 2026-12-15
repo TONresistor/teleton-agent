@@ -1,5 +1,6 @@
 import type { AgentResponse, AgentRuntime, ProcessMessageOptions } from "./agent/runtime.js";
 import type { ToolContext } from "./agent/tools/types.js";
+import { getRecurringTaskStore } from "./memory/agent/recurring-tasks.js";
 import type { Task } from "./memory/agent/tasks.js";
 import type { ITelegramBridge } from "./telegram/bridge-interface.js";
 import type { Config } from "./config/schema.js";
@@ -222,6 +223,9 @@ export class ScheduledTaskHandler {
     } catch (error) {
       tasks.failTask(task.id, getErrorMessage(error));
       log.error({ err: error, taskId: task.id }, "Recurring task occurrence failed");
+    } finally {
+      // A manual retry can temporarily hide a due schedule from the runner.
+      if (task.createdBy?.startsWith("retry:")) getRecurringTaskStore(db).notify();
     }
   }
 

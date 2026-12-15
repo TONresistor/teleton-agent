@@ -248,6 +248,71 @@ export class TaskStore {
     return rows.map((row) => this.rowToTask(row));
   }
 
+  recentRuns(senderId: number, chatId: string, id?: string, failedOnly = false) {
+    const rows = this.db
+      .prepare(
+        `SELECT t.*, r.recurring_task_id AS scheduleId
+      FROM tasks t LEFT JOIN recurring_task_runs r ON r.task_id = t.id
+      WHERE t.origin_sender_id = ? AND t.origin_chat_id = ?
+        AND (? IS NULL OR r.recurring_task_id = ? OR t.id = ?)
+        AND (? = 0 OR t.status = 'failed')
+      ORDER BY COALESCE(t.completed_at, t.started_at, t.created_at) DESC, t.rowid DESC LIMIT 10`
+      )
+      .all(senderId, chatId, id ?? null, id ?? null, id ?? null, Number(failedOnly)) as Array<
+      TaskRow & { scheduleId: string | null }
+    >;
+    return rows.map((row) => ({ ...this.rowToTask(row), scheduleId: row.scheduleId }));
+  }
+
+  retryFailed(id: string, senderId: number, chatId: string) {
+    return this.db
+      .transaction(() => {
+        const [run] = this.recentRuns(senderId, chatId, id, true);
+        if (!run || run.id !== id || run.originIsGroup === undefined)
+          throw new Error("Choose a failed run ID from your history in this chat.");
+        if (/outcome unknown|did not confirm delivery/i.test(run.error ?? ""))
+          throw new Error(
+            "Delivery or execution is uncertain. Check the original outcome before recreating this task."
+          );
+        if (!this.canExecute(id)) throw new Error("Parent tasks have not completed.");
+        const createdBy = `retry:${id}`;
+        if (this.db.prepare("SELECT 1 FROM tasks WHERE created_by = ?").get(createdBy))
+          throw new Error("This run was already retried. Check history for the new attempt.");
+        const now = Math.floor(Date.now() / 1000);
+        if (run.scheduleId) {
+          const schedule = this.db
+            .prepare(
+              `SELECT 1 FROM recurring_tasks s WHERE s.id = ? AND s.status != 'cancelled' AND s.next_run_at > ?
+          AND NOT EXISTS (SELECT 1 FROM recurring_task_runs r JOIN tasks t ON t.id = r.task_id
+            WHERE r.recurring_task_id = s.id AND (t.status = 'in_progress' OR r.scheduled_for >= ?))`
+            )
+            .get(run.scheduleId, now, now);
+          if (!schedule)
+            throw new Error("Schedule cancelled, busy or just executed. Check history.");
+        }
+        const retry = this.createTask({
+          description: run.description,
+          priority: run.priority,
+          reason: run.reason,
+          payload: run.payload,
+          originSenderId: senderId,
+          originChatId: chatId,
+          originIsGroup: run.originIsGroup,
+          scheduledFor: new Date(now * 1000),
+          createdBy,
+          dependsOn: this.getDependencies(id),
+        });
+        if (!run.scheduleId) return retry;
+        this.db
+          .prepare("INSERT INTO recurring_task_runs VALUES (?, ?, ?)")
+          .run(run.scheduleId, now, retry.id);
+        const started = this.startTask(retry.id);
+        if (!started) throw new Error("Could not start retry.");
+        return started;
+      })
+      .immediate();
+  }
+
   listWithDependencies(status?: TaskStatus) {
     const tasks = this.listTasks({ status, excludeRecurringRuns: true }).map((task) => ({
       ...task,

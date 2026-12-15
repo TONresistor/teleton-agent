@@ -169,7 +169,7 @@ Requires a linked Telegram Wallet in user mode.
 |------|-------------|
 | `telegram_send_story` | Post a disappearing story |
 | `telegram_create_scheduled_task` | Schedule a one-off task or use `recurrence` for daily or interval runs |
-| `telegram_manage_scheduled_tasks` | List, pause, resume, or cancel your recurring tasks in the current chat |
+| `telegram_manage_scheduled_tasks` | List, reschedule, pause temporarily or indefinitely, resume, or cancel your recurring tasks. Check history and retry failed runs in the original chat (user mode, admin only). |
 
 ## Telegram — Bot (1)
 

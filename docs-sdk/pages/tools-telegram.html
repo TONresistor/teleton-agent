@@ -1093,14 +1093,21 @@
                     </tbody>
                 </table></div>
                 <h3 id="telegram_manage_scheduled_tasks"><code>telegram_manage_scheduled_tasks</code> <small>user · admin</small></h3>
-                <p>List, pause, resume, or cancel your recurring tasks in the current chat.</p>
+                <p>Manage recurring schedules and inspect one-off or recurring runs. Admins can only access tasks they created in the current DM or group.</p>
                 <div class="table-wrapper"><table>
                     <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
                     <tbody>
-                        <tr><td><code>action</code></td><td>string</td><td><code>list</code>, <code>pause</code>, <code>resume</code>, or <code>cancel</code></td></tr>
-                        <tr><td><code>taskId</code></td><td>string?</td><td>Recurring task ID, required for actions other than <code>list</code></td></tr>
+                        <tr><td><code>action</code></td><td>string</td><td><code>list</code>, <code>pause</code>, <code>resume</code>, <code>cancel</code>, <code>reschedule</code>, <code>history</code>, or <code>retry</code></td></tr>
+                        <tr><td><code>taskId</code></td><td>string?</td><td>Omit for <code>list</code>. Use a schedule ID from <code>list</code> for schedule changes. For <code>history</code>, optionally filter by schedule or run ID. For <code>retry</code>, supply the failed <code>runId</code> from history.</td></tr>
+                        <tr><td><code>recurrence</code></td><td>object?</td><td>Required for <code>reschedule</code>. Use the daily or interval format shown above. Rescheduling a paused task keeps it paused.</td></tr>
+                        <tr><td><code>pauseFrom</code></td><td>string?</td><td>Start of a timed pause. Defaults to now. Supply <code>pauseUntil</code> when setting a start.</td></tr>
+                        <tr><td><code>pauseUntil</code></td><td>string?</td><td>End of a timed pause. Use ISO 8601 timestamps with <code>Z</code> or a UTC offset for both dates. Omit both dates to pause indefinitely.</td></tr>
+                        <tr><td><code>failedOnly</code></td><td>boolean?</td><td>Set to <code>true</code> to return only failed runs in <code>history</code>.</td></tr>
                     </tbody>
                 </table></div>
+                <p>Timed pauses skip occurrences from the start through the instant before the end. A run scheduled exactly at the end is eligible. Use <code>resume</code> to clear a pause early.</p>
+                <p><code>history</code> returns up to ten recent records, newest first, with status, available timestamps, errors and a silent reply flag. A missing record alone cannot explain a missed report.</p>
+                <p>Only retry a failed run on explicit request. Each failed run can be retried once. A retry returns a new <code>runId</code> with status <code>queued</code>. Check history for the outcome. If delivery was unconfirmed or execution was interrupted with an unknown outcome, verify what happened before recreating the task.</p>
             </section>
 
             <section class="section" id="bot">
