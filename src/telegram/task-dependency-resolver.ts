@@ -1,11 +1,22 @@
-import type { TaskStore } from "../memory/agent/tasks.js";
-import type { ITelegramBridge } from "./bridge-interface.js";
+import type { Task, TaskStore } from "../memory/agent/tasks.js";
+import type { ITelegramBridge, TelegramMessage } from "./bridge-interface.js";
 import type { Config } from "../config/schema.js";
 import { BATCH_TRIGGER_DELAY_MS } from "../constants/timeouts.js";
 import { MAX_DEPENDENTS_PER_TASK } from "../constants/limits.js";
 import { createLogger } from "../utils/logger.js";
 
 const log = createLogger("Telegram");
+
+type TaskTrigger = Pick<TelegramMessage, "id" | "chatId" | "text" | "timestamp">;
+interface TaskHandler {
+  execute(message: TaskTrigger): Promise<void>;
+  executeRecurring(task: Task): Promise<void>;
+}
+const localHandlers = new WeakMap<ITelegramBridge, TaskHandler>();
+
+export function registerTaskHandler(bridge: ITelegramBridge, handler: TaskHandler): void {
+  localHandlers.set(bridge, handler);
+}
 
 /**
  * Resolves task dependencies and triggers dependent tasks when parents complete
@@ -164,46 +175,36 @@ export class TaskDependencyResolver {
   /**
    * Trigger a task by sending [TASK:uuid] message to Saved Messages
    */
-  private async triggerTask(taskId: string): Promise<void> {
+  async triggerTask(taskId: string): Promise<boolean> {
+    const task = this.taskStore.getTask(taskId);
+    if (!task || task.status !== "pending") return false;
+
     try {
-      const task = this.taskStore.getTask(taskId);
-      if (!task) {
-        log.warn(`Cannot trigger task ${taskId}: not found`);
-        return;
+      const recipient =
+        this.bridge.getMode() === "bot"
+          ? this.config?.telegram.admin_ids[0]
+          : this.bridge.getOwnUserId();
+      if (!recipient) throw new Error("Task trigger recipient unavailable");
+      const trigger = { chatId: String(recipient), text: `[TASK:${taskId}] ${task.description}` };
+      const sent = await this.bridge.sendMessage(trigger);
+      if (!Number.isInteger(sent.id) || sent.id <= 0) {
+        throw new Error("Telegram did not confirm the task trigger");
       }
-
-      log.info({ taskId }, "Triggering dependent task");
-
-      if (this.bridge.getMode() === "bot") {
-        // Bot mode: send to first admin via bridge
-        const adminId = this.config?.telegram?.admin_ids?.[0];
-        if (adminId) {
-          await this.bridge.sendMessage({
-            chatId: String(adminId),
-            text: `[TASK:${taskId}] ${task.description}`,
-          });
-          log.info(`↳ Sent [TASK:${taskId}] to admin ${adminId}`);
-        } else {
-          log.warn(`↳ Cannot trigger [TASK:${taskId}]: no admin_id configured in bot mode`);
-        }
-      } else {
-        // User mode: send to Saved Messages (the agent's own chat)
-        const ownId = this.bridge.getOwnUserId();
-        if (ownId) {
-          await this.bridge.sendMessage({
-            chatId: String(ownId),
-            text: `[TASK:${taskId}] ${task.description}`,
-          });
-          log.info(`↳ Sent [TASK:${taskId}] to Saved Messages`);
-        } else {
-          log.warn(`↳ Cannot trigger [TASK:${taskId}]: own user id unavailable`);
-        }
+      // Outgoing RPC results may never arrive as NewMessage events. startTask
+      // claims once if Telegram echoes the trigger. Never await a nested turn
+      // while the creating turn still owns the same session.
+      const dispatch = localHandlers.get(this.bridge);
+      if (dispatch) {
+        void dispatch.execute({ ...trigger, id: sent.id, timestamp: new Date() }).catch((error) => {
+          log.error({ err: error, taskId }, "Local task dispatch failed");
+          this.taskStore.failPendingTask(taskId, "Local task dispatch failed");
+        });
       }
+      return true;
     } catch (error) {
       log.error({ err: error }, `Error triggering task ${taskId}`);
-
-      // Mark task as failed if we can't trigger it
-      this.taskStore.failTask(taskId, `Failed to trigger: ${error}`);
+      this.taskStore.failPendingTask(taskId, `Failed to trigger: ${error}`);
+      return false;
     }
   }
 }

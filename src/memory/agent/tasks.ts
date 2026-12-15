@@ -248,6 +248,24 @@ export class TaskStore {
     return rows.map((row) => this.rowToTask(row));
   }
 
+  listWithDependencies(status?: TaskStatus) {
+    const tasks = this.listTasks({ status, excludeRecurringRuns: true }).map((task) => ({
+      ...task,
+      dependencies: [] as string[],
+      dependents: [] as string[],
+    }));
+    const byId = new Map(tasks.map((task) => [task.id, task]));
+    const edges = this.db.prepare("SELECT task_id, depends_on_task_id FROM task_dependencies");
+    for (const { task_id, depends_on_task_id } of edges.iterate() as Iterable<{
+      task_id: string;
+      depends_on_task_id: string;
+    }>) {
+      byId.get(task_id)?.dependencies.push(depends_on_task_id);
+      byId.get(depends_on_task_id)?.dependents.push(task_id);
+    }
+    return tasks;
+  }
+
   getActiveTasks(): Task[] {
     const rows = this.db
       .prepare(
@@ -273,6 +291,20 @@ export class TaskStore {
 
   failTask(taskId: string, error: string): Task | undefined {
     return this.updateTask(taskId, { status: "failed", error });
+  }
+
+  failPendingTask(taskId: string, error: string): void {
+    this.db
+      .prepare(
+        "UPDATE tasks SET status = 'failed', error = ?, completed_at = unixepoch() WHERE id = ? AND status = 'pending'"
+      )
+      .run(error, taskId);
+  }
+
+  confirmSchedule(taskId: string, messageId: number): void {
+    this.db
+      .prepare("UPDATE tasks SET scheduled_message_id = ? WHERE id = ?")
+      .run(messageId, taskId);
   }
 
   startTask(taskId: string): Task | undefined {

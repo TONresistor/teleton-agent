@@ -2,10 +2,11 @@ import { Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import type { Tool, ToolExecutor, ToolResult } from "../../types.js";
 import { Api } from "telegram";
-import { randomLong } from "../../../../utils/gramjs-bigint.js";
+import { randomLong, toLong } from "../../../../utils/gramjs-bigint.js";
 import { MAX_DEPENDENTS_PER_TASK } from "../../../../constants/limits.js";
 import { getErrorMessage } from "../../../../utils/errors.js";
 import { createLogger } from "../../../../utils/logger.js";
+import { TaskDependencyResolver } from "../../../../telegram/task-dependency-resolver.js";
 import { getClient } from "../../../../sdk/telegram-utils.js";
 import { recurrenceSchema, type Recurrence } from "../../../../memory/agent/recurrence.js";
 import { getRecurringTaskStore } from "../../../../memory/agent/recurring-tasks.js";
@@ -296,6 +297,13 @@ export const telegramCreateScheduledTaskExecutor: ToolExecutor<CreateScheduledTa
     // Security: Validate that adding this task won't exceed dependent limit for any parent
     if (dependsOn && dependsOn.length > 0) {
       for (const parentId of dependsOn) {
+        const parent = taskStore.getTask(parentId);
+        if (!parent || parent.status === "failed" || parent.status === "cancelled") {
+          return {
+            success: false,
+            error: `Parent task ${parentId} is missing, failed or cancelled`,
+          };
+        }
         const existingDependents = taskStore.getDependents(parentId);
         if (existingDependents.length >= MAX_DEPENDENTS_PER_TASK) {
           return {
@@ -306,24 +314,33 @@ export const telegramCreateScheduledTaskExecutor: ToolExecutor<CreateScheduledTa
       }
     }
 
-    const task = taskStore.createTask({
-      description,
-      priority: priority ?? 0,
-      createdBy: `telegram:${context.senderId}`,
-      scheduledFor: scheduleTimestamp ? new Date(scheduleTimestamp * 1000) : undefined,
-      payload,
-      reason,
-      originSenderId: context.senderId,
-      originChatId: context.chatId,
-      originIsGroup: context.isGroup,
-      dependsOn,
-    });
+    const task = context.db.transaction(() =>
+      taskStore.createTask({
+        description,
+        priority: priority ?? 0,
+        createdBy: `telegram:${context.senderId}`,
+        scheduledFor: scheduleTimestamp ? new Date(scheduleTimestamp * 1000) : undefined,
+        payload,
+        reason,
+        originSenderId: context.senderId,
+        originChatId: context.chatId,
+        originIsGroup: context.isGroup,
+        dependsOn,
+      })
+    )();
 
     // 2. Schedule Telegram message with [TASK:uuid] format (only if not dependent on other tasks)
     let scheduledMessageId: number | undefined;
 
     if (dependsOn && dependsOn.length > 0) {
-      // Task has dependencies - will be triggered by parent completion
+      // A completed parent will not emit another completion event.
+      if (taskStore.canExecute(task.id)) {
+        const resolver = new TaskDependencyResolver(taskStore, context.bridge, context.config);
+        if (!(await resolver.triggerTask(task.id))) {
+          return { success: false, error: `Could not trigger dependent task ${task.id}` };
+        }
+        return { success: true, data: { taskId: task.id, dependsOn, message: "Task triggered" } };
+      }
       return {
         success: true,
         data: {
@@ -334,30 +351,54 @@ export const telegramCreateScheduledTaskExecutor: ToolExecutor<CreateScheduledTa
       };
     } else if (scheduleTimestamp) {
       // Task has schedule date - schedule Telegram message
-      const gramJsClient = getClient(context.bridge);
+      try {
+        const gramJsClient = getClient(context.bridge);
 
-      // Get "me" entity for Saved Messages
-      const me = await gramJsClient.getMe();
+        // Get "me" entity for Saved Messages
+        const me = await gramJsClient.getMe();
 
-      const taskMessage = `[TASK:${task.id}] ${description}`;
+        const taskMessage = `[TASK:${task.id}] ${description}`;
 
-      const result = await gramJsClient.invoke(
-        new Api.messages.SendMessage({
-          peer: me,
-          message: taskMessage,
-          scheduleDate: scheduleTimestamp,
-          randomId: randomLong(),
-        })
-      );
+        const randomId = BigInt.asIntN(64, randomLong());
+        const result = await gramJsClient.invoke(
+          new Api.messages.SendMessage({
+            peer: me,
+            message: taskMessage,
+            scheduleDate: scheduleTimestamp,
+            randomId: toLong(randomId),
+          })
+        );
 
-      // Extract scheduled message ID
-      if (result instanceof Api.Updates || result instanceof Api.UpdatesCombined) {
-        for (const update of result.updates) {
-          if (update instanceof Api.UpdateMessageID) {
+        const updates =
+          result instanceof Api.Updates || result instanceof Api.UpdatesCombined
+            ? result.updates
+            : result instanceof Api.UpdateShort
+              ? [result.update]
+              : [];
+        if (result instanceof Api.UpdateShortSentMessage) scheduledMessageId = result.id;
+        for (const update of updates) {
+          if (
+            update instanceof Api.UpdateMessageID &&
+            update.randomId?.toString() === randomId.toString()
+          ) {
             scheduledMessageId = update.id;
             break;
           }
+          if (
+            update instanceof Api.UpdateNewScheduledMessage &&
+            update.message instanceof Api.Message &&
+            update.message.message === taskMessage
+          ) {
+            scheduledMessageId = update.message.id;
+          }
         }
+        if (!scheduledMessageId || scheduledMessageId < 0) {
+          throw new Error("Telegram did not confirm the scheduled message");
+        }
+        taskStore.confirmSchedule(task.id, scheduledMessageId);
+      } catch (error) {
+        taskStore.failPendingTask(task.id, getErrorMessage(error));
+        throw error;
       }
 
       return {

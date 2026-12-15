@@ -23,7 +23,9 @@ interface ScheduleRow {
   next_run_at: number;
 }
 
-const eligibleSchedule = `status = 'active' AND NOT EXISTS (
+const eligibleSchedule = `status = 'active'
+  AND json_extract(task_json, '$.originChatId') NOT IN (SELECT value FROM json_each(?))
+  AND NOT EXISTS (
   SELECT 1 FROM recurring_task_runs r JOIN tasks t ON t.id = r.task_id
   WHERE r.recurring_task_id = recurring_tasks.id AND t.status = 'in_progress'
 )`;
@@ -159,17 +161,17 @@ class RecurringTaskStore {
       .immediate();
   }
 
-  nextDue(): number | undefined {
+  nextDue(busyChats: string[] = []): number | undefined {
     const row = this.db
       .prepare(
         `SELECT next_run_at FROM recurring_tasks WHERE ${eligibleSchedule}
       ORDER BY next_run_at LIMIT 1`
       )
-      .get() as { next_run_at: number } | undefined;
+      .get(JSON.stringify(busyChats)) as { next_run_at: number } | undefined;
     return row?.next_run_at;
   }
 
-  claimDue(now: number) {
+  claimDue(now: number, busyChats: string[] = []) {
     return this.db
       .transaction(() => {
         const row = this.db
@@ -177,7 +179,7 @@ class RecurringTaskStore {
             `SELECT * FROM recurring_tasks WHERE ${eligibleSchedule}
         AND next_run_at <= ? ORDER BY next_run_at, id LIMIT 1`
           )
-          .get(now) as ScheduleRow | undefined;
+          .get(JSON.stringify(busyChats), now) as ScheduleRow | undefined;
         if (!row) return undefined;
 
         const task: TaskTemplate = JSON.parse(row.task_json);
