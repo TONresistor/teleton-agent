@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, afterAll, describe, it, expect, vi } from "vitest";
 import Database from "better-sqlite3";
-import { readFileSync, mkdirSync, rmSync } from "node:fs";
+import { readFileSync, readdirSync, mkdirSync, rmSync } from "node:fs";
 const testHome = vi.hoisted(() => {
   const p = `/tmp/teleton-runtime-regression-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   process.env.TELETON_HOME = p;
@@ -29,6 +29,8 @@ import {
   flushAllTranscripts,
   getTranscriptPath,
 } from "../../session/transcript.js";
+import { memoryWriteExecutor } from "../tools/telegram/memory/memory-write.js";
+import { buildSystemPrompt } from "../../soul/loader.js";
 import { CompactionManager } from "../../memory/compaction.js";
 import { prepareTurn } from "../../agent/turn-preparation.js";
 import {
@@ -109,6 +111,20 @@ afterEach(async () => {
 });
 
 describe("Minimal harness regressions", () => {
+  it("does not claim success when a tool fails and the model returns no text", async () => {
+    const { runtime, effect } = runtimeWithAction(2);
+    effect.mockRejectedValueOnce(new Error("Action failed"));
+    mocks.complete.mockResolvedValueOnce(toolAnswer()).mockResolvedValueOnce(answer(""));
+    const result = await runtime.processMessage({
+      chatId: "empty-after-failure",
+      userMessage: "perform action",
+      toolContext: { bridge: bridge(), db: mocks.db, config: config(), senderId: 1 },
+    });
+    expect(result.toolCalls?.[0].result?.success).toBe(false);
+    expect(result.content).toContain("couldn't generate a final response");
+    expect(result.content).not.toContain("I executed");
+  });
+
   it("uses the fallback immediately when the primary quota is exhausted", async () => {
     const cfg = config();
     cfg.agent.fallbacks = [{ provider: "openai", model: "gpt-4.1", api_key: "fallback-key" }];
@@ -307,6 +323,27 @@ describe("Minimal harness regressions", () => {
     expect(effect).toHaveBeenCalledTimes(1);
     expect(mocks.db.prepare("SELECT COUNT(*) AS n FROM action_executions").get().n).toBe(1);
   });
+  it("keeps a streamed silent reply out of both previews and final messages", async () => {
+    mocks.stream.mockReturnValue({
+      result: async () => answer("__SILENT__"),
+      async *[Symbol.asyncIterator]() {
+        yield { type: "text_delta", delta: "__SIL" };
+        yield { type: "text_delta", delta: "ENT__" };
+      },
+    });
+    const b = bridge();
+    await new AgentRuntime(config(), "test").processMessage({
+      chatId: "1",
+      userMessage: "no reply needed",
+      streamToChat: { chatId: "1", bridge: b, mode: "replace" },
+    });
+    expect(b.bot.api.sendMessage).not.toHaveBeenCalled();
+    expect(b.bot.api.sendMessageDraft.mock.calls.every((call: unknown[]) => call[2] === " ")).toBe(
+      true
+    );
+    expect(b.activeDraftIds.size).toBe(0);
+  });
+
   it("C05: complete runtime plus actual bot sender publishes final text once", async () => {
     const text = "A".repeat(4000) + "TAIL";
     mocks.stream.mockImplementation(() => ({
@@ -350,6 +387,26 @@ describe("Minimal harness regressions", () => {
     );
     expect(result.kind).toBe("ready");
     if (result.kind !== "ready") return;
+    expect(mocks.complete).toHaveBeenCalledOnce();
+    const archives = readdirSync(`${testHome}/memory`).map((name) =>
+      readFileSync(`${testHome}/memory/${name}`, "utf8")
+    );
+    const archive = archives.find((content) => content.includes(result.turn.session.sessionId));
+    expect(archive).toContain("summary");
+    expect(archive).toContain("CURRENT_ONCE_SENTINEL");
+    const next = await prepareTurn({ chatId: "compact", userMessage: "continue" }, Date.now(), {
+      config: config(),
+      soul: "test",
+      compactionManager: new CompactionManager({ enabled: false }),
+      contextBuilder: null,
+      embedder: null,
+      toolRegistry: null,
+      getMemoryStats: () => ({ totalMessages: 0, totalChats: 0, knowledgeChunks: 0 }),
+    });
+    if (next.kind !== "ready") throw new Error("Expected a resumed session");
+    expect(next.turn.systemPrompt).not.toContain("[Auto-compacted 2 messages]");
+    expect(next.turn.context.messages[0].content).toContain("[Auto-compacted 2 messages]");
+    expect(buildSystemPrompt({ soul: "another chat" })).toContain("[Auto-compacted 2 messages]");
     await flushAllTranscripts();
     const rows = readFileSync(getTranscriptPath(result.turn.session.sessionId), "utf8")
       .trim()
@@ -360,5 +417,26 @@ describe("Minimal harness regressions", () => {
         (row) => typeof row.content === "string" && row.content.includes("CURRENT_ONCE_SENTINEL")
       )
     ).toHaveLength(1);
+  });
+
+  it("refreshes core, persistent and daily memory after a write in the same session", async () => {
+    const prompt = () => buildSystemPrompt({ soul: "Custom" });
+    const ctx = { isGroup: false } as never;
+    expect(prompt()).toContain("preserve unrelated entries");
+    for (const preference of ["Morning reports", "Evening reports"]) {
+      const result = await memoryWriteExecutor(
+        { target: "core", block_name: "preferences", content: preference },
+        ctx
+      );
+      expect(result.success).toBe(true);
+      expect(prompt()).toContain(preference);
+    }
+    expect(prompt()).not.toContain("Morning reports");
+    for (const target of ["persistent", "daily"] as const) {
+      const content = `Saved in ${target}`;
+      expect((await memoryWriteExecutor({ target, content }, ctx)).success).toBe(true);
+      expect(prompt()).toContain(content);
+      expect(prompt()).toContain("Evening reports");
+    }
   });
 });

@@ -1,5 +1,7 @@
-import type { Context, Message, TextContent } from "@earendil-works/pi-ai";
-import { truncate } from "../utils/pi-message.js";
+import type { Context, Message } from "@earendil-works/pi-ai";
+import { normalizeContext } from "@earendil-works/pi-ai/compat";
+import { estimateMessageTokens } from "@earendil-works/pi-ai/utils/estimate";
+import { extractText, stripEnvelopePrefix, truncate } from "../utils/pi-message.js";
 import { appendToTranscript, flushTranscript } from "../session/transcript.js";
 import { randomUUID } from "crypto";
 import { writeSummaryToDailyLog } from "./daily-logs.js";
@@ -17,7 +19,6 @@ import {
   DEFAULT_CONTEXT_WINDOW,
   DEFAULT_MAX_SUMMARY_TOKENS,
   MEMORY_FLUSH_RECENT_MESSAGES,
-  CHARS_PER_TOKEN_ESTIMATE,
 } from "../constants/limits.js";
 
 const COMPACTION_PREFIX = "[Auto-compacted";
@@ -51,31 +52,10 @@ export const DEFAULT_COMPACTION_CONFIG: CompactionConfig = {
 const log = createLogger("Memory");
 
 function estimateContextTokens(context: Context): number {
-  let charCount = 0;
-
-  if (context.systemPrompt) {
-    charCount += context.systemPrompt.length;
-  }
-
-  for (const message of context.messages) {
-    if (message.role === "user") {
-      if (typeof message.content === "string") {
-        charCount += message.content.length;
-      } else if (Array.isArray(message.content)) {
-        for (const block of message.content) {
-          if (block.type === "text") charCount += block.text.length;
-        }
-      }
-    } else if (message.role === "assistant") {
-      for (const block of message.content) {
-        if (block.type === "text") {
-          charCount += block.text.length;
-        }
-      }
-    }
-  }
-
-  return Math.ceil(charCount / CHARS_PER_TOKEN_ESTIMATE);
+  return normalizeContext(context).messages.reduce(
+    (total, message) => total + estimateMessageTokens(message),
+    0
+  );
 }
 
 export function shouldFlushMemory(
@@ -98,27 +78,17 @@ export function shouldFlushMemory(
   return false;
 }
 
-function flushMemoryToDailyLog(context: Context): void {
-  const recentMessages = context.messages.slice(-MEMORY_FLUSH_RECENT_MESSAGES);
-  const summary: string[] = [];
-
-  summary.push("**Recent Context:**\n");
-
-  for (const msg of recentMessages) {
-    if (msg.role === "user") {
-      const content = typeof msg.content === "string" ? msg.content : "[complex content]";
-      summary.push(`- User: ${truncate(content, 100)}`);
-    } else if (msg.role === "assistant") {
-      const textBlocks = msg.content.filter((b): b is TextContent => b.type === "text");
-      if (textBlocks.length > 0) {
-        const text = textBlocks[0].text || "";
-        summary.push(`- Assistant: ${truncate(text, 100)}`);
-      }
-    }
-  }
-
-  writeSummaryToDailyLog(summary.join("\n"));
-  log.info(`Memory flushed to daily log`);
+function recentExcerpts(messages: Message[]): string {
+  return messages
+    .map((message) => {
+      const text = extractText(message);
+      if (!text.trim()) return "";
+      return message.role === "user"
+        ? `- User: ${truncate(stripEnvelopePrefix(text), 200)}`
+        : `- Assistant: ${truncate(text, 200)}`;
+    })
+    .filter(Boolean)
+    .join("\n");
 }
 
 export function shouldCompact(
@@ -227,7 +197,7 @@ ${previousSummary}
 Rules for iterative update:
 - Every fact in <previous_summary> MUST appear in your output unless the new messages explicitly contradict it.
 - When a fact is updated (e.g. balance changed, task completed), keep both the old and new state: "Balance: 50 GRAM → 42 GRAM (sent 8 GRAM to EQ...)".
-- Move completed items from Open Items to Actions Taken — don't delete them.
+- Move verified completions from Open to Done. Remove cancelled steps from Open.
 - If the user's intent evolved, show the progression: "Initially X, now pivoted to Y because Z."
 
 `
@@ -262,7 +232,7 @@ What was completed. Each bullet: tool used + result. Keep specific values.
 "Sent 8 GRAM to EQ...abc (tx: ...def)" not "Sent some GRAM."
 
 ## Open
-Unfinished work, blocked tasks, questions waiting for user response. Most urgent first.`,
+For an active multi-step task, list remaining steps in order, starting with the next step. Include blockers, unverified outcomes and questions awaiting a reply.`,
       provider,
       utilityModel,
       baseUrl,
@@ -325,6 +295,8 @@ export async function compactAndSaveTranscript(
   if (chatId) {
     await saveSessionMemory({
       oldSessionId: sessionId,
+      compactionSummary: findPreviousCompactionSummary(compactedContext) ?? undefined,
+      recentExcerpts: recentExcerpts(compactedContext.messages.slice(1)),
       newSessionId,
       context,
       chatId,
@@ -345,6 +317,7 @@ export async function compactAndSaveTranscript(
 
 export class CompactionManager {
   private config: CompactionConfig;
+  private readonly flushedCounts = new Map<string, number>();
 
   constructor(config: CompactionConfig = DEFAULT_COMPACTION_CONFIG) {
     this.config = config;
@@ -361,18 +334,23 @@ export class CompactionManager {
   ): Promise<string | null> {
     const tokenCount = estimateContextTokens(context);
 
-    let flushed = false;
-    if (shouldFlushMemory(context, this.config, tokenCount)) {
-      flushMemoryToDailyLog(context);
-      flushed = true;
+    const compact = shouldCompact(context, this.config, tokenCount);
+    const aboveThreshold = shouldFlushMemory(context, this.config, tokenCount);
+    const last = this.flushedCounts.get(sessionId);
+    if (this.config.memoryFlushEnabled && (compact || (aboveThreshold && last === undefined))) {
+      const start = Math.max(last ?? 0, context.messages.length - MEMORY_FLUSH_RECENT_MESSAGES);
+      const excerpt = recentExcerpts(context.messages.slice(start));
+      if (excerpt) writeSummaryToDailyLog(`**Recent Context:**\n\n${excerpt}`);
+      this.flushedCounts.set(sessionId, context.messages.length);
+      // Bound tracking for abandoned sessions that never reached compaction.
+      if (this.flushedCounts.size > 256) {
+        const oldest = this.flushedCounts.keys().next().value;
+        if (oldest !== undefined) this.flushedCounts.delete(oldest);
+      }
     }
-
-    if (!shouldCompact(context, this.config, tokenCount)) {
+    if (!compact) {
+      if (!aboveThreshold) this.flushedCounts.delete(sessionId);
       return null;
-    }
-
-    if (!flushed && this.config.memoryFlushEnabled) {
-      flushMemoryToDailyLog(context);
     }
 
     log.info(`Auto-compacting session ${sessionId}`);
@@ -388,6 +366,7 @@ export class CompactionManager {
       baseUrl
     );
     if (newSessionId === sessionId) return null;
+    this.flushedCounts.delete(sessionId);
     log.info(`Compaction complete: ${newSessionId}`);
 
     return newSessionId;

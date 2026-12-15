@@ -16,6 +16,7 @@ import {
   deliveredTelegramText,
 } from "../agent/telegram-send-state.js";
 import { transcribeAudio } from "../sdk/telegram-utils.js";
+import { TELEGRAM_MAX_MESSAGE_LENGTH } from "../constants/limits.js";
 import { TYPING_REFRESH_MS } from "../constants/timeouts.js";
 import { createLogger } from "../utils/logger.js";
 import { getErrorMessage } from "../utils/errors.js";
@@ -25,6 +26,23 @@ const log = createLogger("Telegram");
 import type { PluginMessageEvent } from "@teleton-agent/sdk";
 
 type FeedTelegramMessage = Omit<TelegramMessage, "id"> & { id: number | string };
+
+function* splitReply(text: string, limit: number): Generator<string> {
+  let start = 0;
+  while (start < text.length) {
+    let end = Math.min(start + limit, text.length);
+    if (end < text.length) {
+      const window = text.slice(start, end);
+      const newline = window.lastIndexOf("\n");
+      const boundary = newline >= limit / 2 ? newline : window.lastIndexOf(" ");
+      if (boundary >= limit / 2) end = start + boundary + 1;
+      if (/[\uD800-\uDBFF]/.test(text[end - 1])) end += end - start === 1 ? 1 : -1;
+    }
+    const chunk = text.slice(start, end);
+    if (chunk.trim()) yield chunk;
+    start = end;
+  }
+}
 
 function providerFailureReply(error: unknown): string {
   const message = getErrorMessage(error).toLowerCase();
@@ -474,10 +492,13 @@ export class MessageHandler {
         // 4. Persistent typing simulation if enabled
         let typingInterval: ReturnType<typeof setInterval> | undefined;
         if (this.config.typing_simulation) {
-          await this.bridge.setTyping(message.chatId);
-          typingInterval = setInterval(() => {
-            void this.bridge.setTyping(message.chatId);
-          }, TYPING_REFRESH_MS);
+          const showTyping = () => {
+            void this.bridge.setTyping(message.chatId).catch((err) => {
+              log.debug({ err }, "Typing indicator unavailable");
+            });
+          };
+          showTyping();
+          typingInterval = setInterval(showTyping, TYPING_REFRESH_MS);
         }
 
         try {
@@ -644,35 +665,35 @@ export class MessageHandler {
             response.content.trim().length > 0
           ) {
             // Agent returned text but didn't use the send tool - send it manually
-            let responseText = response.content;
-
-            // Truncate if needed
-            if (responseText.length > this.config.max_message_length) {
-              responseText = responseText.slice(0, this.config.max_message_length - 3) + "...";
-            }
-
-            const sentMessage = await this.bridge.sendMessage({
-              chatId: message.chatId,
-              text: responseText,
-              replyToId: message.id,
-            });
-
-            // Store agent's response to feed
-            await this.storeTelegramMessage(
-              {
-                id: sentMessage.id,
+            const limit = Math.max(1, Math.floor(this.config.max_message_length));
+            const useBotSplitter =
+              this.bridge.getMode() === "bot" && limit >= TELEGRAM_MAX_MESSAGE_LENGTH;
+            for (const responseText of useBotSplitter
+              ? [response.content]
+              : splitReply(response.content, limit)) {
+              const sentMessage = await this.bridge.sendMessage({
                 chatId: message.chatId,
-                senderId: this.ownUserId ? parseInt(this.ownUserId, 10) : 0,
                 text: responseText,
-                isGroup: message.isGroup,
-                isChannel: message.isChannel,
-                isBot: false,
-                mentionsMe: false,
-                timestamp: new Date(sentMessage.date * 1000),
-                hasMedia: false,
-              },
-              true
-            );
+                replyToId: message.id,
+              });
+
+              // Store agent's response to feed
+              await this.storeTelegramMessage(
+                {
+                  id: sentMessage.id,
+                  chatId: message.chatId,
+                  senderId: this.ownUserId ? parseInt(this.ownUserId, 10) : 0,
+                  text: responseText,
+                  isGroup: message.isGroup,
+                  isChannel: message.isChannel,
+                  isBot: false,
+                  mentionsMe: false,
+                  timestamp: new Date(sentMessage.date * 1000),
+                  hasMedia: false,
+                },
+                true
+              );
+            }
           } else if (
             responseAlreadyDelivered &&
             response.content &&
@@ -700,11 +721,6 @@ export class MessageHandler {
               },
               true
             );
-          }
-
-          // 9. Clear pending history after responding (for groups)
-          if (message.isGroup) {
-            this.pendingHistory.clearPending(message.chatId);
           }
 
           // Mark as processed AFTER successful handling (prevents message loss on crash).

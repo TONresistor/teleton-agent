@@ -50,10 +50,13 @@
                 </table></div>
 
                 <h3 id="ton_get_balance"><code>ton_get_balance</code></h3>
-                <p>Check your current TON balance.</p>
+                <p>Read the on-chain GRAM balance in GRAM and nanoGRAM. Admins can specify one target or omit both parameters for the agent wallet.</p>
                 <div class="table-wrapper"><table>
                     <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
-                    <tbody><tr><td colspan="3"><em>No parameters.</em></td></tr></tbody>
+                    <tbody>
+                        <tr><td><code>address</code></td><td>string?</td><td>TON wallet address in user or bot mode.</td></tr>
+                        <tr><td><code>user</code></td><td>string?</td><td>In user mode, use <code>requester</code> for the message sender (including in groups), an @username or a numeric Telegram user ID. If Telegram returns no linked address, ask for a TON address.</td></tr>
+                    </tbody>
                 </table></div>
 
                 <h3 id="ton_price"><code>ton_price</code></h3>

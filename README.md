@@ -58,6 +58,8 @@
 
 See [TOOLS.md](TOOLS.md) for the tool list.
 
+Admins can check a GRAM balance by TON address. In user mode, ask for “my GRAM balance” to check the wallet linked to your Telegram account, or specify an @username or Telegram user ID.
+
 With Telegram Wallet linked, “send me” uses the requester's Telegram wallet address and asks for confirmation before sending.
 
 ### Advanced Capabilities
@@ -71,7 +73,7 @@ With Telegram Wallet linked, “send me” uses the requester's Telegram wallet 
 | **Plugin SDK**          | Frozen SDK, isolated DBs, secrets, lifecycle hooks                       |
 | **Smart DEX Router**    | Compares STON.fi vs DeDust, picks best rate                              |
 | **Vision Analysis**     | Image understanding via utility model                                    |
-| **Scheduled Tasks**     | One-off tasks, dependency chains, and daily or interval schedules        |
+| **Scheduled Tasks**     | One-off and recurring tasks, dependencies, timed pauses, and retries   |
 | **Message Debouncing**  | Batches rapid group messages, DMs stay instant                           |
 | **Daily Logs**          | Auto session summaries, persisted across resets                          |
 | **Multi-Policy Access** | DM/group policies (open, allowlist, admin-only, disabled), per-group     |
@@ -368,7 +370,7 @@ All admin commands support `/`, `!`, or `.` prefix:
 | `/wallet` | Show wallet address + balance |
 | `/modules set\|info\|reset` | Per-group tool permissions |
 | `/plugin set\|unset\|keys` | Manage plugin secrets |
-| `/task <description>` | Assign a task to the agent |
+| `/task <description>` | Schedule a one-off or recurring task in user mode |
 | `/boot` | Run bootstrap template |
 | `/pause` / `/resume` | Pause/resume agent |
 | `/clear [chat_id]` | Clear conversation history |
@@ -378,6 +380,8 @@ All admin commands support `/`, `!`, or `.` prefix:
 | `/stop` | Emergency shutdown |
 | `/ping` | Check responsiveness |
 | `/help` | Show all commands |
+
+In user mode, admins can [manage their own tasks in the original chat](GETTING_STARTED.md#manage-scheduled-tasks). Ask the agent to change a recurring schedule, pause it for a weekend, check a missed report, or retry a failed run.
 
 ---
 

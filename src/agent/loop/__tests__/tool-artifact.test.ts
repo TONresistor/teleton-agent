@@ -16,6 +16,37 @@ describe("large tool result artifacts", () => {
 
   afterEach(() => db.close());
 
+  it.each([100, 60_000])("serializes the full payload of size %i once", async (size) => {
+    const toJSON = vi.fn(() => "x".repeat(size));
+    const data = { payload: [{ toJSON }], amount: 123n };
+    const [message] = await recordToolResults(
+      undefined,
+      [
+        {
+          block: { type: "toolCall", id: "call-1", name: "read", arguments: {} },
+          blocked: false,
+          blockReason: "",
+          params: {},
+        },
+      ],
+      [{ result: { success: true, data }, durationMs: 1 }],
+      {
+        totalToolCalls: [],
+        iterationToolNames: [],
+        sessionId: "session",
+        chatId: "chat",
+        effectiveIsGroup: false,
+        db,
+      }
+    );
+    expect(toJSON).toHaveBeenCalledOnce();
+    if (message.role !== "toolResult" || message.content[0].type !== "text")
+      throw new Error("Missing tool result");
+    const payload = JSON.parse(message.content[0].text).data;
+    expect(payload.amount).toBe("123");
+    expect(payload.payload).toEqual(size === 100 ? ["x".repeat(size)] : "[1 items]");
+  });
+
   it("stores the full result and returns a paged artifact reference", async () => {
     const plans: ToolPlan[] = [
       {

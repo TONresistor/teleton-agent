@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
     canExecute: vi.fn(() => true),
     startTask: vi.fn(),
     getParentResults: vi.fn(() => []),
+    getDependents: vi.fn(() => []),
     completeTask: vi.fn(),
     failTask: vi.fn(),
   },
@@ -23,13 +24,6 @@ vi.mock("../../memory/agent/tasks.js", () => ({
 
 vi.mock("../task-executor.js", () => ({
   executeScheduledTask: mocks.executeScheduledTask,
-}));
-
-vi.mock("../task-dependency-resolver.js", () => ({
-  TaskDependencyResolver: class {
-    async onTaskComplete() {}
-    async onTaskFail() {}
-  },
 }));
 
 import { ScheduledTaskHandler } from "../../scheduled-tasks.js";
@@ -85,7 +79,8 @@ describe("ScheduledTaskHandler authority", () => {
         isGroup: true,
       }),
       registry,
-      []
+      [],
+      { failOnToolError: true }
     );
     expect(agent.processMessage).toHaveBeenCalledWith(
       expect.objectContaining({

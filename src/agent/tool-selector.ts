@@ -79,7 +79,24 @@ export async function selectTools(
       registry.getCoreTools(effectiveIsGroup, chatId, isAdmin, senderId),
       toolLimit
     );
-    log.info(`ToolSearch: ${tools.length} core tools (${registry.count} total available)`);
+    // Leave a slot for on-demand discovery on providers with a small tool limit.
+    const capacity = toolLimit === null ? 3 : Math.min(3, toolLimit - tools.length - 1);
+    if (useRag && capacity > 0) {
+      try {
+        const ranked = await toolIndex.search(effectiveMessage, queryEmbedding ?? []);
+        const target = tools.length + capacity;
+        for (const { name } of ranked) {
+          if (tools.some((tool) => tool.name === name)) continue;
+          if (!registry.passesFilters(name, effectiveIsGroup, chatId, isAdmin, senderId)) continue;
+          const tool = registry.getAll().find((entry) => entry.name === name);
+          if (tool) tools.push(tool);
+          if (tools.length >= target) break;
+        }
+      } catch (error) {
+        log.warn({ err: error }, "Tool preselection failed, keeping on-demand discovery");
+      }
+    }
+    log.info(`ToolSearch: ${tools.length} initial tools (${registry.count} total available)`);
     return tools;
   }
   if (useRag && queryEmbedding) {

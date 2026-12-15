@@ -1,86 +1,14 @@
 import { writeFile, mkdir, readdir, readFile } from "fs/promises";
 import { mkdirSync, renameSync } from "fs";
 import { join } from "path";
-import { complete, type Context } from "@earendil-works/pi-ai/compat";
-import {
-  summarizeViaClaude,
-  summarizeWithFallback,
-  formatMessagesForSummary,
-} from "../memory/ai-summarization.js";
-import { getUtilityModel } from "../agent/client.js";
-import { getOutputTokenBudget } from "../providers/model-resolver.js";
+import { randomUUID } from "node:crypto";
+import type { Context } from "@earendil-works/pi-ai/compat";
+import { summarizeViaClaude, summarizeWithFallback } from "../memory/ai-summarization.js";
 import type { SupportedProvider } from "../config/providers.js";
 import { createLogger } from "../utils/logger.js";
-import {
-  SESSION_SLUG_RECENT_MESSAGES,
-  SESSION_SLUG_MAX_TOKENS,
-  DEFAULT_MAX_SUMMARY_TOKENS,
-  DEFAULT_CONTEXT_WINDOW,
-} from "../constants/limits.js";
+import { DEFAULT_MAX_SUMMARY_TOKENS, DEFAULT_CONTEXT_WINDOW } from "../constants/limits.js";
 
 const log = createLogger("Session");
-
-/**
- * Generate a semantic slug for a session using LLM.
- * Creates a short, descriptive identifier based on conversation content.
- */
-async function generateSlugViaClaude(params: {
-  messages: Context["messages"];
-  apiKey: string;
-  provider?: SupportedProvider;
-  utilityModel?: string;
-  baseUrl?: string;
-}): Promise<string> {
-  const provider = params.provider || "anthropic";
-  const model = getUtilityModel(provider, params.utilityModel, params.baseUrl);
-
-  const formatted = formatMessagesForSummary(params.messages.slice(-SESSION_SLUG_RECENT_MESSAGES));
-
-  if (!formatted.trim()) {
-    return "empty-session";
-  }
-
-  try {
-    const context: Context = {
-      messages: [
-        {
-          role: "user",
-          content: `Generate a short, descriptive slug (2-4 words, kebab-case) for this conversation.
-Examples: "gift-transfer-fix", "context-overflow-debug", "telegram-integration"
-
-Conversation:
-${formatted}
-
-Slug:`,
-          timestamp: Date.now(),
-        },
-      ],
-    };
-
-    const maxTokens = getOutputTokenBudget(model, context, SESSION_SLUG_MAX_TOKENS, params.apiKey);
-    if (!maxTokens) throw new Error("Context length exceeded during slug generation");
-    const response = await complete(model, context, {
-      apiKey: params.apiKey,
-      maxTokens,
-    });
-
-    const textContent = response.content.find((block) => block.type === "text");
-    const slug = textContent?.type === "text" ? textContent.text.trim() : "";
-
-    return (
-      slug
-        .toLowerCase()
-        .replace(/[^a-z0-9\s-]/g, "")
-        .replace(/\s+/g, "-")
-        .replace(/-+/g, "-")
-        .slice(0, 50) || "session"
-    );
-  } catch (error) {
-    log.warn({ err: error }, "Slug generation failed, using fallback");
-    const now = new Date();
-    return `session-${now.getHours().toString().padStart(2, "0")}${now.getMinutes().toString().padStart(2, "0")}`;
-  }
-}
 
 /**
  * Save session memory to dated markdown file.
@@ -88,6 +16,8 @@ Slug:`,
  */
 export async function saveSessionMemory(params: {
   oldSessionId: string;
+  compactionSummary?: string;
+  recentExcerpts?: string;
   newSessionId: string;
   context: Context;
   chatId: string;
@@ -104,38 +34,29 @@ export async function saveSessionMemory(params: {
     const now = new Date();
     const dateStr = now.toISOString().split("T")[0];
 
-    log.info("Generating semantic slug for session memory...");
-    const slug = await generateSlugViaClaude({
-      messages: params.context.messages,
-      apiKey: params.apiKey,
-      provider: params.provider,
-      utilityModel: params.utilityModel,
-      baseUrl: params.baseUrl,
-    });
-
-    const filename = `${dateStr}-${slug}.md`;
+    const filename = `${dateStr}-${randomUUID()}.md`;
     const filepath = join(memoryDir, filename);
 
     const timeStr = now.toISOString().split("T")[1].split(".")[0];
 
-    log.info("Generating session summary...");
-    let summary: string;
-    try {
-      summary = await summarizeViaClaude({
-        messages: params.context.messages,
-        apiKey: params.apiKey,
-        maxSummaryTokens: DEFAULT_MAX_SUMMARY_TOKENS,
-        customInstructions:
-          "Summarize this session comprehensively. Include key topics, decisions made, problems solved, and important context.",
-        provider: params.provider,
-        utilityModel: params.utilityModel,
-        baseUrl: params.baseUrl,
-      });
-    } catch (error) {
-      log.warn({ err: error }, "Session summary generation failed");
-      summary = `Session contained ${params.context.messages.length} messages. Summary generation failed.`;
+    let summary = params.compactionSummary;
+    if (!summary) {
+      try {
+        summary = await summarizeViaClaude({
+          messages: params.context.messages,
+          apiKey: params.apiKey,
+          maxSummaryTokens: DEFAULT_MAX_SUMMARY_TOKENS,
+          customInstructions:
+            "Summarize this session comprehensively. Include key topics, decisions made, problems solved, and important context.",
+          provider: params.provider,
+          utilityModel: params.utilityModel,
+          baseUrl: params.baseUrl,
+        });
+      } catch (error) {
+        log.warn({ err: error }, "Session summary generation failed");
+        summary = `Session contained ${params.context.messages.length} messages. Summary generation failed.`;
+      }
     }
-
     const content = `# Session Memory: ${dateStr} ${timeStr} UTC
 
 ## Metadata
@@ -149,10 +70,7 @@ export async function saveSessionMemory(params: {
 ## Session Summary
 
 ${summary}
-
-## Context
-
-This session was compacted and migrated to a new session ID. The summary above preserves key information for continuity.
+${params.recentExcerpts ? `\n## Recent excerpts\n\n${params.recentExcerpts}\n` : ""}
 
 ---
 
@@ -163,7 +81,7 @@ This session was compacted and migrated to a new session ID. The summary above p
 
     // Append summary to daily log so the agent sees it in the prompt (yesterday+today)
     const { writeSessionEndSummary } = await import("../memory/daily-logs.js");
-    writeSessionEndSummary(summary, "compaction");
+    writeSessionEndSummary(summary, params.compactionSummary ? "compaction" : "reset");
 
     // Index in knowledge_fts so memory_search and RAG can find it later
     const { getKnowledgeIndexer } = await import("../memory/agent/knowledge.js");

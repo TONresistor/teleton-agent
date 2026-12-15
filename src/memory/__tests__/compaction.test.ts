@@ -41,13 +41,15 @@ vi.mock("../ai-summarization.js", () => ({
 
 vi.mock("../daily-logs.js", () => ({
   writeSummaryToDailyLog: vi.fn(),
+  dailyLogRevision: 0,
 }));
 
 vi.mock("../../session/memory-hook.js", () => ({
   saveSessionMemory: vi.fn(),
 }));
 
-import { CompactionManager } from "../compaction.js";
+import { CompactionManager, shouldCompact } from "../compaction.js";
+import { writeSummaryToDailyLog } from "../daily-logs.js";
 
 function context(label: string): Context {
   return {
@@ -65,6 +67,60 @@ describe("CompactionManager", () => {
     mocks.summarize
       .mockResolvedValueOnce({ summary: "SUMMARY A", tokensUsed: 1, chunksProcessed: 1 })
       .mockResolvedValueOnce({ summary: "SUMMARY B", tokensUsed: 1, chunksProcessed: 1 });
+  });
+
+  it("counts the prompt, tools and tool results in the context budget", () => {
+    const config = { enabled: true, maxTokens: 100 };
+    const longText = "example ".repeat(100);
+    expect(shouldCompact(context("small"), config)).toBe(false);
+    expect(shouldCompact({ ...context("small"), systemPrompt: longText }, config)).toBe(true);
+    expect(
+      shouldCompact(
+        { messages: [], tools: [{ name: "sample", description: longText, parameters: {} }] },
+        config
+      )
+    ).toBe(true);
+    expect(
+      shouldCompact(
+        {
+          messages: [
+            {
+              role: "toolResult",
+              toolCallId: "read",
+              toolName: "read",
+              isError: false,
+              timestamp: 1,
+              content: [{ type: "text", text: longText }],
+            },
+          ],
+        },
+        config
+      )
+    ).toBe(true);
+  });
+
+  it("flushes once per session at the soft limit and only new messages on compaction", async () => {
+    const flush = vi.mocked(writeSummaryToDailyLog).mockClear();
+    const manager = new CompactionManager({
+      enabled: true,
+      memoryFlushEnabled: true,
+      softThresholdTokens: 1,
+      maxMessages: 4,
+      keepRecentMessages: 1,
+    });
+    const first = context("first");
+    await manager.checkAndCompact("a", first, "key");
+    first.messages.push({ role: "user", content: "additional", timestamp: 3 });
+    await manager.checkAndCompact("a", first, "key");
+    expect(flush).toHaveBeenCalledOnce();
+    await manager.checkAndCompact("b", context("second"), "key");
+    expect(flush).toHaveBeenCalledTimes(2);
+    first.messages.push({ role: "user", content: "latest", timestamp: 4 });
+    await manager.checkAndCompact("a", first, "key");
+    expect(flush).toHaveBeenCalledTimes(3);
+    expect(flush.mock.calls[2][0]).toContain("additional");
+    expect(flush.mock.calls[2][0]).toContain("latest");
+    expect(flush.mock.calls[2][0]).not.toContain("first");
   });
 
   it("never carries a previous summary into another chat", async () => {
@@ -134,6 +190,8 @@ describe("CompactionManager", () => {
 
     const secondInstructions = mocks.summarize.mock.calls[1][0].customInstructions as string;
     expect(secondInstructions).toContain("SUMMARY A");
+    expect(secondInstructions).toContain("verified completions from Open to Done");
+    expect(secondInstructions).toContain("list remaining steps in order");
   });
 });
 

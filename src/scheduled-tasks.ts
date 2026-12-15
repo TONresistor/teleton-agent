@@ -1,10 +1,14 @@
-import type { AgentRuntime, ProcessMessageOptions } from "./agent/runtime.js";
+import type { AgentResponse, AgentRuntime, ProcessMessageOptions } from "./agent/runtime.js";
 import type { ToolContext } from "./agent/tools/types.js";
+import { getRecurringTaskStore } from "./memory/agent/recurring-tasks.js";
 import type { Task } from "./memory/agent/tasks.js";
 import type { ITelegramBridge } from "./telegram/bridge-interface.js";
 import type { Config } from "./config/schema.js";
 import type { TelegramMessage } from "./telegram/bridge.js";
-import type { TaskDependencyResolver } from "./telegram/task-dependency-resolver.js";
+import {
+  registerTaskHandler,
+  TaskDependencyResolver,
+} from "./telegram/task-dependency-resolver.js";
 import { getErrorMessage } from "./utils/errors.js";
 import { createLogger } from "./utils/logger.js";
 import { isSilentReply } from "./constants/tokens.js";
@@ -19,17 +23,20 @@ export class ScheduledTaskHandler {
     private agent: AgentRuntime,
     private bridge: ITelegramBridge,
     private config: Config
-  ) {}
+  ) {
+    registerTaskHandler(bridge, this);
+  }
 
   updateConfig(config: Config): void {
     this.config = config;
     this.dependencyResolver = null;
   }
 
-  async execute(message: TelegramMessage): Promise<void> {
+  async execute(
+    message: Pick<TelegramMessage, "id" | "chatId" | "text" | "timestamp">
+  ): Promise<void> {
     // Hoist all dynamic imports to top of function
     const { getTaskStore } = await import("./memory/agent/tasks.js");
-    const { TaskDependencyResolver } = await import("./telegram/task-dependency-resolver.js");
     const { getDatabase } = await import("./memory/index.js");
 
     const db = getDatabase().getDb();
@@ -121,14 +128,7 @@ export class ScheduledTaskHandler {
         parentResults
       );
 
-      // Send agent response
-      if (response.content && response.content.trim().length > 0) {
-        await this.bridge.sendMessage({
-          chatId: message.chatId,
-          text: response.content,
-          replyToId: message.id,
-        });
-      }
+      await this.deliverResponse(response, message.chatId, message.id);
 
       // Mark task as done if agent responded successfully
       taskStore.completeTask(taskId, response.content);
@@ -217,18 +217,32 @@ export class ScheduledTaskHandler {
         turnId: `recurring-task:${task.id}`,
       });
 
-      if (
-        response.content.trim() &&
-        !isSilentReply(response.content) &&
-        !response.toolCalls?.some((call) => sentSuccessfullyToChat(call, originChatId))
-      ) {
-        await this.bridge.sendMessage({ chatId: originChatId, text: response.content });
-      }
+      await this.deliverResponse(response, originChatId);
       tasks.completeTask(task.id, response.content);
       log.info({ taskId: task.id }, "Executed recurring task occurrence");
     } catch (error) {
       tasks.failTask(task.id, getErrorMessage(error));
       log.error({ err: error, taskId: task.id }, "Recurring task occurrence failed");
+    } finally {
+      // A manual retry can temporarily hide a due schedule from the runner.
+      if (task.createdBy?.startsWith("retry:")) getRecurringTaskStore(db).notify();
+    }
+  }
+
+  private async deliverResponse(
+    response: AgentResponse,
+    chatId: string,
+    replyToId?: number
+  ): Promise<void> {
+    if (
+      !response.content.trim() ||
+      isSilentReply(response.content) ||
+      response.toolCalls?.some((call) => sentSuccessfullyToChat(call, chatId))
+    )
+      return;
+    const sent = await this.bridge.sendMessage({ chatId, text: response.content, replyToId });
+    if (!Number.isInteger(sent.id) || sent.id <= 0) {
+      throw new Error("Telegram did not confirm delivery of the task response");
     }
   }
 
@@ -241,11 +255,9 @@ export class ScheduledTaskHandler {
     const { executeScheduledTask } = await import("./telegram/task-executor.js");
     const registry = this.agent.getToolRegistry();
     if (!registry) throw new Error("Tool registry not available");
-    const prompt = turn.turnId
-      ? await executeScheduledTask(task, this.agent, context, registry, parentResults, {
-          failOnToolError: true,
-        })
-      : await executeScheduledTask(task, this.agent, context, registry, parentResults);
+    const prompt = await executeScheduledTask(task, this.agent, context, registry, parentResults, {
+      failOnToolError: true,
+    });
     return this.agent.processMessage({
       ...turn,
       chatId: context.chatId,

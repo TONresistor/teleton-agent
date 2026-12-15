@@ -1,3 +1,4 @@
+import { Api } from "telegram";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getRecurringTaskStore } from "../memory/agent/recurring-tasks.js";
@@ -68,6 +69,149 @@ describe("recurring task lifecycle", () => {
     vi.useRealTimers();
   });
 
+  it("triggers only when all parents are ready, including parents completed before creation", async () => {
+    const tasks = getTaskStore(db);
+    const a = tasks.createTask({ description: "first" });
+    const b = tasks.createTask({ description: "second" });
+    tasks.completeTask(a.id);
+    const sendMessage = vi.fn(async () => ({ id: 123 }));
+    const bridge = { getMode: () => "user", getOwnUserId: () => 42n, sendMessage };
+    const create = (dependsOn: string[]) =>
+      telegramCreateScheduledTaskExecutor({ description: "child", dependsOn }, {
+        db,
+        bridge,
+        senderId: 42,
+        chatId: "42",
+        isGroup: false,
+      } as never);
+    expect((await create([a.id, b.id])).success).toBe(true);
+    expect(sendMessage).not.toHaveBeenCalled();
+    tasks.completeTask(b.id);
+    expect((await create([a.id, b.id])).success).toBe(true);
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith({
+      chatId: "42",
+      text: expect.stringMatching(/^\[TASK:.+\] child$/),
+    });
+    sendMessage.mockRejectedValueOnce(new Error("offline"));
+    expect((await create([a.id])).success).toBe(false);
+    expect(tasks.listTasks({ status: "failed" })).toHaveLength(1);
+    expect((await create(["missing"])).success).toBe(false);
+    expect(tasks.listTasks()).toHaveLength(5);
+  });
+
+  it("executes a ready child without a Telegram echo and ignores a later duplicate", async () => {
+    const tasks = getTaskStore(db);
+    const parent = tasks.createTask({ description: "parent" });
+    tasks.completeTask(parent.id);
+    const bridge = {
+      getMode: () => "user",
+      getOwnUserId: () => 42n,
+      sendMessage: vi.fn(async () => ({ id: 123 })),
+    };
+    const processMessage = vi.fn(async () => ({ content: "child result" }));
+    const handler = new ScheduledTaskHandler(
+      { getToolRegistry: () => ({}), processMessage } as never,
+      bridge as never,
+      {} as never
+    );
+    const result = await telegramCreateScheduledTaskExecutor(
+      { description: "child", dependsOn: [parent.id] },
+      { db, bridge, senderId: 42, chatId: "42", isGroup: false } as never
+    );
+    const { taskId } = result.data as { taskId: string };
+    await vi.waitFor(() => expect(tasks.getTask(taskId)?.status).toBe("done"));
+    await handler.execute({
+      id: 123,
+      chatId: "42",
+      text: `[TASK:${taskId}] child`,
+      timestamp: new Date(),
+    });
+    expect(processMessage).toHaveBeenCalledOnce();
+  });
+
+  it("persists confirmed schedule IDs and never leaves rejected sends pending", async () => {
+    const invoke = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(new Api.UpdatesTooLong())
+      .mockImplementationOnce(
+        async (request: Api.messages.SendMessage) =>
+          new Api.UpdateShort({
+            update: new Api.UpdateMessageID({ id: 77, randomId: request.randomId }),
+            date: 1,
+          })
+      );
+    const client = { invoke, getMe: async () => new Api.InputPeerSelf() };
+    const bridge = { getMode: () => "user", getClient: () => ({ getClient: () => client }) };
+    const schedule = () =>
+      telegramCreateScheduledTaskExecutor({ description: "one-off", scheduleInSeconds: 60 }, {
+        db,
+        bridge,
+        senderId: 42,
+        chatId: "42",
+        isGroup: false,
+      } as never);
+    expect((await schedule()).success).toBe(false);
+    expect((await schedule()).success).toBe(false);
+    expect(await schedule()).toMatchObject({ success: true, data: { scheduledMessageId: 77 } });
+    const tasks = getTaskStore(db);
+    expect(tasks.listTasks({ status: "failed" })).toHaveLength(2);
+    expect(tasks.getActiveTasks()).toMatchObject([{ scheduledMessageId: 77 }]);
+  });
+
+  it("lists dependency edges in two reads even when the other endpoint is filtered out", async () => {
+    const store = getTaskStore(db);
+    const parent = store.createTask({ description: "parent" });
+    store.completeTask(parent.id);
+    const child = store.createTask({ description: "child", dependsOn: [parent.id] });
+    const app = createTasksRoutes({ memory: { db } } as never);
+    const prepare = vi.spyOn(db, "prepare");
+    const rows = await (await app.request("/")).json();
+    expect(prepare).toHaveBeenCalledTimes(2);
+    prepare.mockRestore();
+    expect(rows).toMatchObject({
+      data: expect.arrayContaining([
+        expect.objectContaining({ id: parent.id, dependents: [child.id] }),
+        expect.objectContaining({ id: child.id, dependencies: [parent.id] }),
+      ]),
+    });
+    expect(await (await app.request("/?status=pending")).json()).toMatchObject({
+      data: [{ id: child.id, dependencies: [parent.id], dependents: [] }],
+    });
+  });
+
+  it("runs different chats concurrently, serializes each chat and drains before stopping", async () => {
+    const store = getRecurringTaskStore(db);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const chats: string[] = [];
+    runner = new RecurringTaskRunner(store, async (task) => {
+      chats.push(String(task.originChatId));
+      await gate;
+      getTaskStore(db).completeTask(task.id);
+    });
+    runner.start();
+    for (const originChatId of ["a", "a", "b", "c", "d", "e"]) {
+      store.create({ ...template, originChatId }, interval);
+    }
+    await vi.advanceTimersByTimeAsync(60_000);
+    const active = [...chats];
+    const drained = vi.fn();
+    const stopping = runner.stopAndDrain().then(drained);
+    await Promise.resolve();
+    release();
+    expect(drained).not.toHaveBeenCalled();
+    await stopping;
+    expect(active).toHaveLength(4);
+    expect(new Set(active).size).toBe(4);
+    expect(getTaskStore(db).listTasks({ status: "done" })).toHaveLength(4);
+    runner.start();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(chats.sort()).toEqual(["a", "a", "b", "c", "d", "e"]);
+  });
+
   it("creates a recurring task without scheduling a Saved Messages trigger", async () => {
     const result = await telegramCreateScheduledTaskExecutor(
       {
@@ -96,10 +240,72 @@ describe("recurring task lifecycle", () => {
     expect(getRecurringTaskStore(db).list()).toHaveLength(1);
   });
 
+  it.each([false, true])(
+    "handles failed tools, silent replies and delivery once (recurring: %s)",
+    async (recurring) => {
+      const tasks = getTaskStore(db);
+      const destination = recurring ? template.originChatId : "42";
+      const sendMessage = vi.fn(async () => ({ id: 0 }));
+      const processMessage = vi
+        .fn()
+        .mockResolvedValueOnce({ content: "__SILENT__" })
+        .mockResolvedValueOnce({
+          content: "delivered",
+          toolCalls: [
+            {
+              name: "telegram_send_message",
+              input: { chatId: destination },
+              result: { success: true },
+            },
+          ],
+        })
+        .mockResolvedValueOnce({ content: "missing receipt" });
+      const handler = new ScheduledTaskHandler(
+        {
+          getToolRegistry: () => ({
+            getToolCategory: () => "data-bearing",
+            execute: async () => ({ success: false, error: "lookup failed" }),
+          }),
+          processMessage,
+        } as never,
+        { sendMessage } as never,
+        { telegram: { admin_ids: [42], group_policy: "open" } } as never
+      );
+      const run = async (payload = template.payload) => {
+        const task = tasks.createTask({ ...template, payload });
+        if (recurring) await handler.executeRecurring(tasks.startTask(task.id)!);
+        else
+          await handler.execute({
+            id: 77,
+            chatId: destination,
+            text: `[TASK:${task.id}] scheduled`,
+            timestamp: new Date(),
+          });
+        return tasks.getTask(task.id);
+      };
+
+      expect(
+        await run(JSON.stringify({ type: "tool_call", tool: "lookup", params: {} }))
+      ).toMatchObject({
+        status: "failed",
+        error: "lookup failed",
+      });
+      expect(processMessage).not.toHaveBeenCalled();
+      expect((await run())?.status).toBe("done");
+      expect((await run())?.status).toBe("done");
+      expect(sendMessage).not.toHaveBeenCalled();
+      expect(await run()).toMatchObject({
+        status: "failed",
+        error: expect.stringContaining("did not confirm delivery"),
+      });
+      expect(sendMessage).toHaveBeenCalledOnce();
+    }
+  );
+
   it("runs twice in the originating group, then stops sending while paused", async () => {
     const store = getRecurringTaskStore(db);
     const config = { telegram: { admin_ids: [42], group_policy: "open" } };
-    const sendMessage = vi.fn(async () => ({}));
+    const sendMessage = vi.fn(async () => ({ id: 1 }));
     const processMessage = vi.fn(async () => ({ content: "Digest with links" }));
     const handler = new ScheduledTaskHandler(
       { getToolRegistry: () => ({}), processMessage } as never,
@@ -255,6 +461,158 @@ describe("recurring task lifecycle", () => {
     });
     expect((await manage({ action: "resume", taskId: own.id }, context)).success).toBe(false);
     expect(await manage({ action: "list" }, context)).toMatchObject({ data: { tasks: [] } });
+  });
+
+  it("moves a daily report and skips only the requested weekend in the original timezone", async () => {
+    vi.setSystemTime(new Date("2026-12-04T07:00:00Z"));
+    const store = getRecurringTaskStore(db);
+    const recurrence = { frequency: "daily", time: "09:00", timezone: "Europe/Madrid" } as const;
+    const { id: taskId } = store.create(template, recurrence);
+    const manage = telegramManageScheduledTasksExecutor;
+    const ctx = { db, chatId: template.originChatId, senderId: 42 } as never;
+    expect(
+      await manage(
+        { action: "reschedule", taskId, recurrence: { ...recurrence, time: "10:00" } },
+        ctx
+      )
+    ).toMatchObject({
+      success: true,
+      data: { task: { id: taskId, nextRunAt: "2026-12-04T09:00:00.000Z" } },
+    });
+    expect(
+      (await manage({ action: "pause", taskId, pauseUntil: "2026-12-07T00:00:00" }, ctx)).success
+    ).toBe(false);
+    expect(
+      (
+        await manage(
+          {
+            action: "pause",
+            taskId,
+            pauseFrom: "2026-12-05T00:00:00+01:00",
+            pauseUntil: "2026-12-07T00:00:00+01:00",
+          },
+          ctx
+        )
+      ).success
+    ).toBe(true);
+    const friday = store.claimDue(seconds("2026-12-04T09:00:00Z"))!;
+    getTaskStore(db).completeTask(friday.id);
+    expect(store.claimDue(seconds("2026-12-06T09:00:00Z"))).toBeUndefined();
+    expect(store.nextDue()).toBe(seconds("2026-12-07T09:00:00Z"));
+    expect(store.claimDue(store.nextDue()!)?.description).toBe(template.description);
+  });
+
+  it("preserves interval alignment across pauses and supports early resume", async () => {
+    const store = getRecurringTaskStore(db);
+    const { id: taskId } = store.create(template, interval);
+    const ctx = { db, chatId: template.originChatId, senderId: 42 } as never;
+    const manage = telegramManageScheduledTasksExecutor;
+    await manage({ action: "pause", taskId, pauseUntil: "2026-12-05T08:03:00Z" }, ctx);
+    expect(store.nextDue()).toBe(seconds("2026-12-05T08:03:00Z"));
+    await manage({ action: "resume", taskId }, ctx);
+    expect(store.nextDue()).toBe(seconds("2026-12-05T08:01:00Z"));
+    await manage({ action: "pause", taskId }, ctx);
+    await manage(
+      { action: "reschedule", taskId, recurrence: { ...interval, everySeconds: 300 } },
+      ctx
+    );
+    expect(store.nextDue()).toBeUndefined();
+    await manage({ action: "resume", taskId }, ctx);
+    expect(store.nextDue()).toBe(seconds("2026-12-05T08:05:00Z"));
+  });
+
+  it.each([true, false])(
+    "scopes history and retries a failure only once (recurring %s)",
+    async (recurring) => {
+      const store = getRecurringTaskStore(db);
+      const tasks = getTaskStore(db);
+      const schedule = recurring ? store.create(template, interval) : undefined;
+      const failed = recurring ? store.claimDue(store.nextDue()!)! : tasks.createTask(template);
+      tasks.failTask(failed.id, "source unavailable");
+      vi.advanceTimersByTime(65_000);
+      const next = store.nextDue();
+      const bridge = {
+        getMode: () => "user",
+        getOwnUserId: () => 42n,
+        sendMessage: vi.fn(async () => ({ id: 17 })),
+      };
+      const processMessage = vi.fn(async () => ({ content: "retried" }));
+      new ScheduledTaskHandler(
+        { getToolRegistry: () => ({}), processMessage } as never,
+        bridge as never,
+        { telegram: { admin_ids: [42], group_policy: "open" } } as never
+      );
+      const ctx = { db, bridge, chatId: template.originChatId, senderId: 42, isGroup: true };
+      const manage = telegramManageScheduledTasksExecutor;
+      const retry = { action: "retry", taskId: failed.id } as const;
+      for (const other of [
+        { ...ctx, senderId: 43 },
+        { ...ctx, chatId: "another" },
+      ]) {
+        expect(await manage({ action: "history" }, other as never)).toMatchObject({
+          data: { runs: [] },
+        });
+        expect((await manage(retry, other as never)).success).toBe(false);
+        if (schedule)
+          expect(
+            (
+              await manage(
+                {
+                  action: "reschedule",
+                  taskId: schedule.id,
+                  recurrence: { ...interval, everySeconds: 300 },
+                },
+                other as never
+              )
+            ).success
+          ).toBe(false);
+      }
+      expect(await manage({ action: "history", failedOnly: true }, ctx as never)).toMatchObject({
+        data: { runs: [{ runId: failed.id, error: "source unavailable" }] },
+      });
+      const result = await manage(retry, ctx as never);
+      expect(result.success).toBe(true);
+      const { runId } = result.data as { runId: string };
+      await vi.waitFor(() => expect(tasks.getTask(runId)?.status).toBe("done"));
+      expect(tasks.getTask(failed.id)?.status).toBe("failed");
+      expect((await manage(retry, ctx as never)).success).toBe(false);
+      expect(processMessage).toHaveBeenCalledOnce();
+      expect(store.nextDue()).toBe(next);
+      if (schedule)
+        expect(store.getRuns(schedule.id)?.map((run) => run.status)).toEqual(["done", "failed"]);
+      const interrupted = tasks.createTask(template);
+      tasks.startTask(interrupted.id);
+      tasks.recoverInterruptedTasks();
+      expect(
+        (await manage({ action: "retry", taskId: interrupted.id }, ctx as never)).success
+      ).toBe(false);
+    }
+  );
+
+  it("rearms a schedule when a manual retry finishes after the next due time", async () => {
+    const store = getRecurringTaskStore(db);
+    const tasks = getTaskStore(db);
+    store.create(template, interval);
+    vi.advanceTimersByTime(61_000);
+    const failed = store.claimDue(Math.floor(Date.now() / 1000))!;
+    tasks.failTask(failed.id, "offline");
+    const retry = tasks.retryFailed(failed.id, 42, template.originChatId);
+    const scheduled = vi.fn(async () => {});
+    runner = new RecurringTaskRunner(store, scheduled);
+    runner.start();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(scheduled).not.toHaveBeenCalled();
+    const handler = new ScheduledTaskHandler(
+      {
+        getToolRegistry: () => ({}),
+        processMessage: async () => ({ content: "__SILENT__" }),
+      } as never,
+      {} as never,
+      { telegram: { admin_ids: [42], group_policy: "open" } } as never
+    );
+    await handler.executeRecurring(retry);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(scheduled).toHaveBeenCalledOnce();
   });
 
   it("exposes task management to admins in DMs and groups", () => {

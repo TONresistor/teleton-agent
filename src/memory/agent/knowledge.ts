@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
-import { readFileSync, existsSync, readdirSync, statSync } from "fs";
-import { join } from "path";
+import { readFileSync, existsSync, readdirSync, lstatSync } from "fs";
+import { join, relative, sep } from "path";
 import { KNOWLEDGE_CHUNK_SIZE } from "../../constants/limits.js";
 import type { EmbeddingProvider } from "../embeddings/provider.js";
 import { assertValidEmbedding, hashText, serializeEmbedding } from "../embeddings/index.js";
@@ -132,13 +132,17 @@ export class KnowledgeIndexer {
     }
 
     const content = readFileSync(absPath, "utf-8");
-    const relPath = absPath.replace(this.workspaceDir + "/", "");
+    const relPath = relative(this.workspaceDir, absPath).split(sep).join("/");
     const fileHash = hashText(content);
+    const chunks = this.chunkMarkdown(content, relPath);
 
     if (!force) {
       const existing = this.db
-        .prepare(`SELECT hash FROM knowledge WHERE path = ? AND source = 'memory' LIMIT 1`)
-        .get(relPath) as { hash: string } | undefined;
+        .prepare(
+          `SELECT COUNT(*) AS count FROM knowledge WHERE path = ? AND source = 'memory'
+          AND hash = ? AND (status = 'active' OR status IS NULL)`
+        )
+        .get(relPath, fileHash) as { count: number };
 
       const missingVectors =
         this.vectorEnabled &&
@@ -149,74 +153,15 @@ export class KnowledgeIndexer {
         WHERE path = ? AND source = 'memory' AND (embedding IS NULL OR length(embedding) != ?) LIMIT 1`
           )
           .get(relPath, this.embedder.dimensions * Float32Array.BYTES_PER_ELEMENT);
-      if (existing?.hash === fileHash && !missingVectors) {
+      if (chunks.length && existing.count === chunks.length && !missingVectors) {
         return false;
       }
     }
 
-    const chunks = this.chunkMarkdown(content, relPath);
     const texts = chunks.map((c) => c.text);
     const embeddings = this.embeddingAvailable ? await this.embedder.embedBatch(texts) : [];
 
-    // Semantic dedup: check new chunks against existing chunks from OTHER paths.
-    // All embeddings are already computed above (batch) — no extra embed calls here.
-    const chunksToInsert: Array<{ chunk: KnowledgeChunk; embedding: number[] }> = [];
-    const idsToSupersede: string[] = [];
-
-    if (this.vectorEnabled && this.embeddingAvailable) {
-      const vecQuery = this.db.prepare(`
-        SELECT kv.id, kv.distance
-        FROM (
-          SELECT id, distance
-          FROM knowledge_vec
-          WHERE embedding MATCH ? AND k = 5
-        ) kv
-        JOIN knowledge k ON k.id = kv.id
-        WHERE k.path != ? AND (k.status = 'active' OR k.status IS NULL)
-        ORDER BY kv.distance
-      `);
-
-      for (let i = 0; i < chunks.length; i++) {
-        const chunk = chunks[i];
-        const embedding = embeddings[i] ?? [];
-
-        if (embedding.length === 0) {
-          chunksToInsert.push({ chunk, embedding });
-          continue;
-        }
-
-        let skip = false;
-        try {
-          const similar = vecQuery.all(serializeEmbedding(embedding), relPath) as Array<{
-            id: string;
-            distance: number;
-          }>;
-
-          // cosine distance < 0.1 → similarity > 0.9 → exact semantic duplicate, skip
-          const exactDup = similar.find((r) => r.distance < 0.1);
-          if (exactDup) {
-            skip = true;
-          } else {
-            // cosine distance < 0.15 → similarity > 0.85 → prefer fresh content, supersede old
-            const nearDup = similar.find((r) => r.distance < 0.15);
-            if (nearDup) {
-              idsToSupersede.push(nearDup.id);
-            }
-          }
-        } catch {
-          // vec query failed — insert normally
-        }
-
-        if (!skip) {
-          chunksToInsert.push({ chunk, embedding });
-        }
-      }
-    } else {
-      for (let i = 0; i < chunks.length; i++) {
-        chunksToInsert.push({ chunk: chunks[i], embedding: embeddings[i] ?? [] });
-      }
-    }
-
+    // Keep each source independently recoverable. Retrieval collapses identical text.
     this.db.transaction(() => {
       if (this.vectorEnabled) {
         this.db
@@ -228,16 +173,6 @@ export class KnowledgeIndexer {
           .run(relPath);
       }
       this.db.prepare(`DELETE FROM knowledge WHERE path = ? AND source = 'memory'`).run(relPath);
-
-      // Mark superseded chunks from other paths
-      if (idsToSupersede.length > 0) {
-        const placeholders = idsToSupersede.map(() => "?").join(", ");
-        this.db
-          .prepare(
-            `UPDATE knowledge SET status = 'superseded', updated_at = unixepoch() WHERE id IN (${placeholders})`
-          )
-          .run(...idsToSupersede);
-      }
 
       const insert = this.db.prepare(`
         INSERT INTO knowledge (id, source, path, text, embedding, start_line, end_line, hash, status, memory_type)
@@ -251,7 +186,8 @@ export class KnowledgeIndexer {
 
       const memoryType = this.getMemoryType(relPath);
 
-      for (const { chunk, embedding } of chunksToInsert) {
+      for (const [index, chunk] of chunks.entries()) {
+        const embedding = embeddings[index] ?? [];
         insert.run(
           chunk.id,
           chunk.path,
@@ -335,19 +271,15 @@ export class KnowledgeIndexer {
   private listMemoryFiles(): string[] {
     const files: string[] = [];
 
-    const memoryMd = join(this.workspaceDir, "MEMORY.md");
-    if (existsSync(memoryMd)) {
-      files.push(memoryMd);
-    }
+    for (const root of [this.workspaceDir, join(this.workspaceDir, "workspace")]) {
+      if (!existsSync(root) || !lstatSync(root).isDirectory()) continue;
+      const memoryMd = join(root, "MEMORY.md");
+      if (existsSync(memoryMd) && lstatSync(memoryMd).isFile()) files.push(memoryMd);
 
-    const memoryDir = join(this.workspaceDir, "memory");
-    if (existsSync(memoryDir)) {
-      const entries = readdirSync(memoryDir);
-      for (const entry of entries) {
-        const absPath = join(memoryDir, entry);
-        if (statSync(absPath).isFile() && entry.endsWith(".md")) {
-          files.push(absPath);
-        }
+      const memoryDir = join(root, "memory");
+      if (!existsSync(memoryDir) || !lstatSync(memoryDir).isDirectory()) continue;
+      for (const entry of readdirSync(memoryDir, { withFileTypes: true })) {
+        if (entry.isFile() && entry.name.endsWith(".md")) files.push(join(memoryDir, entry.name));
       }
     }
 
@@ -355,6 +287,7 @@ export class KnowledgeIndexer {
   }
 
   private getMemoryType(relPath: string): "semantic" | "episodic" | "procedural" {
+    relPath = relPath.replace(/^workspace\//, "");
     if (relPath === "MEMORY.md") return "procedural";
     if (/^memory\/(\d{4}-\d{2}-\d{2}|consolidated-)/.test(relPath)) return "episodic";
     return "semantic";

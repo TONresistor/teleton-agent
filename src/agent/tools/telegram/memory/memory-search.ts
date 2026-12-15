@@ -70,6 +70,9 @@ export const memorySearchExecutor: ToolExecutor<MemorySearchParams> = async (
         results: results.map((r) => ({
           text: r.text,
           source: r.source,
+          path: r.path ?? undefined,
+          startLine: r.startLine ?? undefined,
+          indexedAt: r.createdAt ? new Date(r.createdAt * 1000).toISOString() : undefined,
           score: Math.round(r.score * 1000) / 1000,
         })),
       },

@@ -22,22 +22,16 @@ export function createTasksRoutes(deps: WebUIServerDeps) {
   app.get("/", (c) => {
     try {
       const status = c.req.query("status") as TaskStatus | undefined;
-      const filter = {
-        status: status && VALID_STATUSES.includes(status) ? status : undefined,
-        excludeRecurringRuns: true,
-      };
+      const tasks = store().listWithDependencies(
+        status && VALID_STATUSES.includes(status) ? status : undefined
+      );
 
-      const tasks = store().listTasks(filter);
-
-      // Enrich with dependency info
       const enriched = tasks.map((t) => ({
         ...t,
         createdAt: t.createdAt.toISOString(),
         startedAt: t.startedAt?.toISOString() ?? null,
         completedAt: t.completedAt?.toISOString() ?? null,
         scheduledFor: t.scheduledFor?.toISOString() ?? null,
-        dependencies: store().getDependencies(t.id),
-        dependents: store().getDependents(t.id),
       }));
 
       const response: APIResponse = { success: true, data: enriched };

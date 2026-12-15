@@ -165,6 +165,19 @@ Admin commands are only available to users listed in `admin_ids`. All commands w
 | `/stop` | Emergency shutdown |
 | `/help` | List all commands |
 
+### Manage scheduled tasks
+
+In user mode, use `/task` to create a task. As an admin, you can manage your own tasks by sending ordinary messages in the same DM or group.
+
+- “Move my daily report from 9 am to 10 am. Keep the same time zone.”
+- “Pause my daily report from Saturday at midnight until Monday at midnight, Madrid time.”
+- “Why didn’t I get today’s report? Check the run history.”
+- “Retry the last failed report once.”
+
+A timed pause skips runs during that window. The report resumes at the next scheduled time. To resume early, ask the agent to resume that report. The `/pause` and `/resume` commands control the agent’s replies.
+
+A retry creates a separate attempt and leaves the regular schedule unchanged. Check the run history to see whether it finished.
+
 ---
 
 ## Tool Categories
@@ -183,6 +196,8 @@ Teleton has **147 always-registered tools**, plus 5 optional system tools:
 | **Web** | 2 | Search and page extraction |
 | **Tool Search** | 2 | Semantic retrieval and stored tool results |
 | **System** *(optional)* | 5 | Exec (4) and TON Proxy status (1) |
+
+To check a GRAM balance as an admin, provide a TON address in either mode. In user mode, try “What’s my current GRAM balance?” or “Check the GRAM balance for @username.” If Telegram returns no linked address, provide one directly. Ask for “the agent’s wallet balance” to check Teleton’s own wallet.
 
 For “send me” requests, a linked Telegram Wallet agent looks up your Telegram wallet address and asks you to confirm the destination and amount.
 

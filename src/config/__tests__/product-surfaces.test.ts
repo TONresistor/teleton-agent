@@ -110,6 +110,20 @@ describe("current product surfaces", () => {
     expect(documented).toEqual(registered);
   });
 
+  it("keeps scheduled task actions and parameters in sync with the Telegram catalog", () => {
+    const name = "telegram_manage_scheduled_tasks";
+    const source = readFileSync(join(ROOT, "docs-sdk/pages/tools-telegram.html"), "utf8");
+    const section = source.split(`<h3 id="${name}">`)[1].split("</section>")[0];
+    const properties = telegramTools.find(({ tool }) => tool.name === name)?.tool.parameters
+      .properties;
+    const fields = [...section.matchAll(/<tr><td><code>(\w+)<\/code>/g)].map((match) => match[1]);
+    expect(fields.sort()).toEqual(Object.keys(properties).sort());
+    const actionRow = section.split("<code>action</code>")[1].split("</tr>")[0];
+    for (const action of properties.action.anyOf) {
+      expect(actionRow).toContain(`<code>${action.const}</code>`);
+    }
+  });
+
   it("documents the optional For You search parameter in the Telegram catalog", () => {
     const source = readFileSync(join(ROOT, "docs-sdk/pages/tools-telegram.html"), "utf8");
     const [, section] = source.split('<h3 id="telegram_get_news_feed">');
@@ -119,6 +133,17 @@ describe("current product surfaces", () => {
     expect(section?.split("<h3")[0]).toContain(
       "<code>query</code></td><td>string?</td><td>Search text for <code>for_you</code> only"
     );
+  });
+
+  it("documents both optional GRAM balance targets", () => {
+    const source = readFileSync(join(ROOT, "docs-sdk/pages/tools-ton.html"), "utf8");
+    const section = source.split('<h3 id="ton_get_balance">')[1].split("<h3")[0];
+    const entry = tonTools.find(({ tool }) => tool.name === "ton_get_balance");
+    for (const name of ["address", "user"]) {
+      expect(entry?.tool.parameters.properties[name].type).toBe("string");
+      expect(section).toContain(`<code>${name}</code></td><td>string?</td>`);
+    }
+    expect(section).toContain("<code>requester</code>");
   });
 
   it("documents the requester option for Telegram wallet address lookup", () => {

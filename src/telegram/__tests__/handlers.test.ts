@@ -34,20 +34,14 @@ vi.mock("../../memory/feed/index.js", () => ({
   },
 }));
 
-// Mock PendingHistory — must be a class
-vi.mock("../../memory/pending-history.js", () => ({
-  PendingHistory: class {
-    addMessage = vi.fn();
-    getAndClearPending = vi.fn().mockReturnValue(null);
-    clearPending = vi.fn();
-  },
-}));
-
 // Mock transcription
 vi.mock("../../agent/tools/telegram/media/transcribe-audio.js", () => ({
   telegramTranscribeAudioExecutor: vi.fn().mockResolvedValue({ success: false }),
 }));
 
+import * as formatting from "../formatting.js";
+import { MessageDebouncer } from "../debounce.js";
+import { GrammyBotBridge } from "../bridges/bot.js";
 import { ChatQueue, MessageHandler, type MessageContext } from "../handlers.js";
 import type { TelegramMessage } from "../bridge.js";
 import type { TelegramConfig } from "../../config/schema.js";
@@ -799,9 +793,107 @@ describe("MessageHandler", () => {
   // ── Edge cases ───────────────────────────────────────────────────────────
 
   describe("handleMessage edge cases", () => {
-    it("truncates response exceeding max_message_length", async () => {
+    it("keeps arrivals in the successor buffer while a full group batch flushes", async () => {
+      const batches: number[][] = [];
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const debouncer = new MessageDebouncer(
+        { debounceMs: 30_000, maxBufferSize: 2 },
+        () => true,
+        async (messages) => {
+          batches.push(messages.map((message) => message.id));
+          if (batches.length === 1) await gate;
+        }
+      );
+      const enqueue = (id: number) => debouncer.enqueue(makeMessage({ id, isGroup: true }));
+      await enqueue(1);
+      await enqueue(2);
+      const flushing = enqueue(3);
+      await enqueue(4);
+      const drained = debouncer.flushAll();
+      await Promise.resolve();
+      expect(batches).toEqual([[1, 2]]);
+      release();
+      await Promise.all([flushing, drained]);
+      expect(batches).toEqual([
+        [1, 2],
+        [3, 4],
+      ]);
+    });
+
+    it("keeps group context received while the previous turn was responding", async () => {
+      const { agent, handler } = createHandler({ require_mention: true });
+      const group = (id: number, mentionsMe: boolean) =>
+        makeMessage({ id, mentionsMe, isGroup: true, text: `group-${id}` });
+      agent.processMessage.mockImplementationOnce(async () => {
+        await handler.handleMessage(group(2, false));
+        return { content: "first", toolCalls: [] };
+      });
+      await handler.handleMessage(group(1, true));
+      await handler.handleMessage(group(3, true));
+      expect(agent.processMessage.mock.calls[1][0].pendingContext).toContain("group-2");
+    });
+
+    it("processes a message before Telegram acknowledges typing", async () => {
+      const { handler, bridge, agent } = createHandler({ typing_simulation: true });
+      let release!: () => void;
+      bridge.setTyping.mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          release = resolve;
+        })
+      );
+      const handling = handler.handleMessage(makeMessage());
+      try {
+        await vi.waitFor(() => expect(agent.processMessage).toHaveBeenCalledOnce());
+        expect(bridge.setTyping).toHaveBeenCalledOnce();
+      } finally {
+        release();
+        await handling;
+      }
+    });
+
+    it("formats only visible draft updates and sends the final draft once", async () => {
+      const bridge = new GrammyBotBridge({ bot_token: "123:test" });
+      const send = vi.spyOn(bridge.getBot().api, "sendMessageDraft").mockResolvedValue(true);
+      const render = vi.spyOn(formatting, "markdownToTelegramHtml");
+      const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+      async function* chunks(parts: string[]) {
+        yield* parts;
+      }
+      try {
+        await bridge.streamDraft("123", chunks(["A", "B", "C", "D"]));
+        await bridge.streamDraft("123", chunks(["once"]));
+        await bridge.streamDraft("123", chunks(["__SILENT__"]));
+        expect(render.mock.calls.map(([text]) => text)).toEqual(["A", "ABCD", "once"]);
+        expect(send.mock.calls.map((call) => call[2])).toEqual(["A", "ABCD", "once"]);
+      } finally {
+        clock.mockRestore();
+        render.mockRestore();
+        send.mockRestore();
+      }
+    });
+
+    it("lets the bot split rendered markup without breaking emoji, entities or tags", async () => {
+      const bridge = new GrammyBotBridge({ bot_token: "123:test" });
+      const send = vi.spyOn(bridge.getBot().api, "sendMessage").mockResolvedValue({
+        message_id: 123,
+        date: 1,
+      } as never);
+      const { handler, agent } = createHandler({}, { bridge });
+      const body = "a".repeat(4094) + "&";
+      agent.processMessage.mockResolvedValue({ content: `**${body}😀end**`, toolCalls: [] });
+      await handler.handleMessage(makeMessage({ chatId: "123" }));
+      expect(send.mock.calls.map((call) => call[1])).toEqual([
+        "<b>" + "a".repeat(4094) + "&amp;</b>",
+        "<b>😀end</b>",
+      ]);
+    });
+
+    it("sends every part of a long response within max_message_length", async () => {
       const agent = makeAgent();
-      const longText = "x".repeat(5000);
+      const longText = "x".repeat(99) + "😀" + "y".repeat(4900);
       agent.processMessage.mockResolvedValue({
         content: longText,
         toolCalls: [],
@@ -813,9 +905,13 @@ describe("MessageHandler", () => {
       );
       await handler.handleMessage(makeMessage({ id: 101 }));
 
-      const sentText = bridge.sendMessage.mock.calls[0][0].text as string;
-      expect(sentText.length).toBe(100);
-      expect(sentText.endsWith("...")).toBe(true);
+      const parts = bridge.sendMessage.mock.calls.map(
+        ([options]: [{ text: string }]) => options.text
+      );
+      expect(parts[0]).toHaveLength(99);
+      expect(parts.join("")).toBe(longText);
+      expect(parts.every((part: string) => part.length <= 100)).toBe(true);
+      expect(mockStoreMessage).toHaveBeenCalledTimes(parts.length + 1);
     });
 
     it("writes offset after successful processing", async () => {

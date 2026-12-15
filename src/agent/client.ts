@@ -27,7 +27,6 @@ export {
   registerGocoonModels,
   registerLocalModels,
   getProviderModel,
-  getUtilityModel,
 } from "../providers/model-resolver.js";
 export { getEffectiveApiKey } from "./model-request.js";
 

@@ -67,6 +67,14 @@ describe("WebUI memory files", () => {
     expect(matches.map((match: { source: string }) => match.source)).toEqual(["memory/notes.md"]);
   });
 
+  it.each(["workspace/MEMORY.md", "workspace/memory/log.md"])("reads indexed %s", async (path) => {
+    mkdirSync(join(memoryRoot, "workspace", "memory"), { recursive: true });
+    writeFileSync(join(memoryRoot, path), "Workspace note");
+    index(path);
+    const response = await app.request(`/memory/files/${encodeURIComponent(path)}`);
+    expect((await response.json()).data.content).toBe("Workspace note");
+  });
+
   it("reads an archived indexed Markdown file", async () => {
     writeFileSync(join(memoryRoot, "memory", "archived", "old.md"), "# Archived\nFull text.\n");
     index("memory/old.md");

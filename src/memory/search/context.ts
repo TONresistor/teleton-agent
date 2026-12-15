@@ -1,3 +1,6 @@
+import type { Message } from "@earendil-works/pi-ai";
+import { extractText } from "../../utils/pi-message.js";
+import { sanitizeForContext } from "../../utils/sanitize.js";
 import type Database from "better-sqlite3";
 import type { EmbeddingProvider } from "../embeddings/provider.js";
 import { HybridSearch, parseTemporalIntent, type HybridSearchResult } from "./hybrid.js";
@@ -27,11 +30,53 @@ function truncateFeedMessage(text: string): string {
   return text.slice(0, FEED_MESSAGE_MAX_CHARS) + "... [truncated]";
 }
 
+function formatFeedMessage(
+  chatId: string,
+  text: string,
+  message: {
+    messageId?: string;
+    senderId?: string | null;
+    isFromAgent?: boolean;
+    createdAt?: number;
+  }
+): string {
+  const author = message.isFromAgent
+    ? "agent"
+    : message.senderId
+      ? `user ${message.senderId}`
+      : "user";
+  const reference = message.messageId ? ` · message ${message.messageId}` : "";
+  const date = message.createdAt ? ` · ${new Date(message.createdAt * 1000).toISOString()}` : "";
+  return `[Telegram · chat ${chatId}${reference} · ${author}${date}] ${truncateFeedMessage(text)}`;
+}
+
 function normalizeResultText(text: string): string {
   return text.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
+// Match whole messages only. Telegram timestamps are seconds, transcript timestamps are ms.
+function transcriptKeys(messages: readonly Message[]): Set<string> {
+  const keys = new Set<string>();
+  for (const message of messages) {
+    if (message.role === "assistant") {
+      const text = extractText(message).trim();
+      if (text) keys.add(`agent:${text}`);
+    } else if (message.role === "user") {
+      const text = extractText(message);
+      const start = text.lastIndexOf("<user_message>");
+      const content =
+        start >= 0 && text.endsWith("</user_message>")
+          ? text.slice(start + "<user_message>".length, -"</user_message>".length)
+          : text;
+      keys.add(`${Math.floor(message.timestamp / 1000)}:${content.trim()}`);
+    }
+  }
+  return keys;
+}
+
 export interface ContextOptions {
+  transcript?: readonly Message[];
+  promptMemory?: string | null;
   query: string;
   chatId: string;
   includeAgentMemory?: boolean;
@@ -105,28 +150,60 @@ export class ContextBuilder {
       maxRelevantChunks,
     });
 
-    const relevantKnowledge = reorderForEdges(searchResults.knowledge.map((result) => result.text));
+    // Compare complete lines so a short fact cannot match part of a different statement.
+    const memory = `\n${options.promptMemory ?? ""}\n`.replace(/[ \t]+/g, " ");
+    const relevantKnowledge = reorderForEdges(
+      searchResults.knowledge
+        .filter(
+          ({ text }) => !memory.includes(`\n${sanitizeForContext(text).replace(/[ \t]+/g, " ")}\n`)
+        )
+        .map((result) => {
+          const source = result.path ?? result.source;
+          const line = result.startLine ? `:${result.startLine}` : "";
+          const date = result.createdAt
+            ? ` · indexed ${new Date(result.createdAt * 1000).toISOString().slice(0, 10)}`
+            : "";
+          return `[${source}${line}${date}] ${result.text}`;
+        })
+    );
     const relevantFeed: string[] = [];
     if (includeFeedHistory) {
+      const transcript = transcriptKeys(options.transcript ?? []);
+      const inTranscript = (text: string, fromAgent?: boolean, timestamp?: number) =>
+        transcript.has(
+          fromAgent ? `agent:${text.trim()}` : `${timestamp}:${sanitizeForContext(text)}`
+        );
       const seenIds = new Set<string>();
       const seenTexts = new Set(recentTexts);
       for (const result of [...searchResults.currentChat, ...searchResults.otherChats]) {
         const normalized = normalizeResultText(result.text);
         if (!normalized || seenIds.has(result.id) || seenTexts.has(normalized)) continue;
+        if (
+          result.source === chatId &&
+          inTranscript(result.text, result.isFromAgent, result.createdAt)
+        )
+          continue;
         seenIds.add(result.id);
         seenTexts.add(normalized);
-        const text = truncateFeedMessage(result.text);
-        relevantFeed.push(
-          result.source === chatId ? text : `[From chat ${result.source}]: ${text}`
-        );
+        relevantFeed.push(formatFeedMessage(result.source, result.text, result));
       }
 
       if (relevantFeed.length === 0 && recentTgMessages.length > 0) {
         relevantFeed.push(
           ...recentTgMessages
-            .filter((message) => message.text && message.text.length > 0)
             .slice(-maxRelevantChunks)
-            .map((message) => `[${message.isFromAgent ? "Agent" : "User"}]: ${message.text}`)
+            .filter(
+              (message) =>
+                message.text && !inTranscript(message.text, message.isFromAgent, message.timestamp)
+            )
+            .map((message) =>
+              formatFeedMessage(chatId, message.text ?? "", {
+                messageId: message.id,
+                senderId: message.senderId,
+                isFromAgent: message.isFromAgent,
+                createdAt: message.timestamp,
+              })
+            )
         );
       }
     }

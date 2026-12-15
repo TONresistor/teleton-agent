@@ -24,6 +24,8 @@ function ensureMemoryDir(): void {
   }
 }
 
+export let dailyLogRevision = 0;
+
 export function appendToDailyLog(content: string, date: Date = new Date()): void {
   try {
     ensureMemoryDir();
@@ -38,6 +40,7 @@ export function appendToDailyLog(content: string, date: Date = new Date()): void
 
     const entry = `## ${timestamp}\n\n${content}\n\n---\n\n`;
     appendFileSync(logPath, entry, "utf-8");
+    dailyLogRevision++;
 
     log.info(`Daily log updated: ${logPath}`);
   } catch (error) {

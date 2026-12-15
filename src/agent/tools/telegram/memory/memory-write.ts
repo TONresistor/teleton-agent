@@ -5,6 +5,7 @@ import { join } from "path";
 import { WORKSPACE_PATHS } from "../../../../workspace/index.js";
 import { getErrorMessage } from "../../../../utils/errors.js";
 import { createLogger } from "../../../../utils/logger.js";
+import { clearMemorySnapshot } from "../../../../soul/loader.js";
 import { scanMemoryContent } from "../../../../utils/memory-guard.js";
 import { getKnowledgeIndexer } from "../../../../memory/agent/knowledge.js";
 import {
@@ -47,7 +48,7 @@ interface MemoryWriteParams {
 export const memoryWriteTool: Tool = {
   name: "memory_write",
   description:
-    "Persist facts to agent memory. Use target='core' + block_name for structured long-term storage (identity, contacts, goals, lessons, preferences). Use 'daily' for session notes. Use 'persistent' for free-form markdown additions. Group chats blocked for security. Not visible in current session context — takes effect next session.",
+    "Persist facts to agent memory. Use target='core' + block_name for structured long-term storage (identity, contacts, goals, lessons, preferences). Use 'daily' for session notes. Use 'persistent' for free-form markdown additions. Group chats blocked for security. Successful changes refresh memory on the next turn.",
   parameters: Type.Object({
     content: Type.String({
       description:
@@ -162,6 +163,7 @@ export const memoryWriteExecutor: ToolExecutor<MemoryWriteParams> = async (
           updateBlock(block_name, content);
         }
 
+        clearMemorySnapshot();
         log.info(`Core memory block '${block_name}' ${op}d`);
         return {
           success: true,
@@ -194,6 +196,7 @@ export const memoryWriteExecutor: ToolExecutor<MemoryWriteParams> = async (
         });
       }
       appendFileSync(MEMORY_FILE, entry, "utf-8");
+      clearMemorySnapshot();
       getKnowledgeIndexer()
         ?.indexFile(MEMORY_FILE)
         .catch(() => {});
@@ -235,6 +238,7 @@ export const memoryWriteExecutor: ToolExecutor<MemoryWriteParams> = async (
       entry += `\n\n${content}\n\n---\n\n`;
 
       appendFileSync(logPath, entry, "utf-8");
+      clearMemorySnapshot();
       getKnowledgeIndexer()
         ?.indexFile(logPath)
         .catch(() => {});

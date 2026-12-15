@@ -2,9 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import {
   executeToolBatch,
   injectDiscoveredTools,
+  recordToolResults,
   type ToolExecResult,
   type ToolPlan,
 } from "../tool-batch.js";
+
+vi.mock("../../../session/transcript.js", () => ({ appendToTranscript: vi.fn() }));
 
 function discoveryPlan(): ToolPlan {
   return {
@@ -21,6 +24,46 @@ function discoveryPlan(): ToolPlan {
 }
 
 describe("injectDiscoveredTools", () => {
+  it("keeps full schemas for active tools and hooks but omits them from the model context", async () => {
+    const plan = discoveryPlan();
+    const tool = {
+      name: "lookup",
+      description: "Look something up",
+      parameters: { type: "object" },
+    };
+    const tools = [{ name: "tool_search", description: "Search", parameters: {} }];
+    const result: ToolExecResult = {
+      durationMs: 1,
+      result: { success: true, data: { tools: [tool], namespaces_searched: [{ name: "test" }] } },
+    };
+    injectDiscoveredTools([plan], [result], tools);
+    const runObservingHook = vi.fn().mockResolvedValue(undefined);
+    const messages = await recordToolResults({ runObservingHook } as never, [plan], [result], {
+      totalToolCalls: [],
+      iterationToolNames: [],
+      sessionId: "session",
+      chatId: "chat",
+      effectiveIsGroup: false,
+      db: {} as never,
+    });
+    expect(tools[1]).toEqual(tool);
+    expect(runObservingHook).toHaveBeenCalledWith(
+      "tool:after",
+      expect.objectContaining({
+        result: expect.objectContaining({ data: expect.objectContaining({ tools: [tool] }) }),
+      })
+    );
+    const message = messages[0];
+    if (message.role !== "toolResult" || message.content[0].type !== "text")
+      throw new Error("Missing tool result");
+    expect(JSON.parse(message.content[0].text).data).toEqual({
+      tools: [{ name: "lookup" }],
+      tools_found: 1,
+      namespaces_searched: [{ name: "test" }],
+      hint: "These tools are now available. Call them directly.",
+    });
+  });
+
   it("respects provider limits and excluded tool names", () => {
     const tools = [{ name: "tool_search", description: "Search", parameters: {} }];
     const result: ToolExecResult = {
@@ -47,7 +90,7 @@ describe("injectDiscoveredTools", () => {
 
     expect(injected).toBe(1);
     expect(tools.map((tool) => tool.name)).toEqual(["tool_search", "exec_run"]);
-    expect(result.result.data).toMatchObject({
+    expect(result.contextData).toMatchObject({
       tools_found: 1,
       tools: [{ name: "exec_run" }],
       hint: "These tools are now available. Call them directly.",

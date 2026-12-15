@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-15
+
+### Added
+
+- Check the GRAM balance of a TON address or a wallet linked to a Telegram account.
+- Reschedule recurring tasks, pause them for a date range, inspect run history and retry failed runs from the original chat.
+
+### Changed
+
+- Preselect up to three relevant tools alongside on-demand search and retain context for multilingual requests.
+- Refresh memory after writes, show where recalled information came from and preserve progress when summarizing long conversations.
+- Reduce duplicate context and tool schemas, reuse session summaries and run recurring tasks concurrently across chats.
+
+### Fixed
+
+- Keep group messages in order, split long replies and prevent silent replies from appearing in Telegram drafts or final messages.
+- Check Telegram delivery before marking tasks complete and trigger dependent tasks when their parents are already done.
+- Index both memory locations and retain distinct notes even when they have similar embeddings.
+
 ## [0.12.0] - 2026-12-11
 
 ### Added

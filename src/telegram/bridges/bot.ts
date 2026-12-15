@@ -1,5 +1,6 @@
 import { Bot, InlineKeyboard, InputFile, type Context, type MiddlewareFn } from "grammy";
 import { markdownToTelegramHtml } from "../formatting.js";
+import { HEARTBEAT_OK_TOKEN, isSilentReply, SILENT_REPLY_TOKEN } from "../../constants/tokens.js";
 import { TELEGRAM_MAX_MESSAGE_LENGTH } from "../../constants/limits.js";
 import { classifyMedia } from "../bridge-interface.js";
 import type {
@@ -152,24 +153,36 @@ export class GrammyBotBridge implements ITelegramBridge {
     replyMarkup?: InlineKeyboard
   ): Promise<SentMessage> {
     const chunks: string[] = [];
-    let remaining = html;
-
-    while (remaining.length > TELEGRAM_MAX_MESSAGE_LENGTH) {
-      // Find a split point: prefer double newline, then single newline, then space
-      let splitAt = remaining.lastIndexOf("\n\n", TELEGRAM_MAX_MESSAGE_LENGTH);
-      if (splitAt < TELEGRAM_MAX_MESSAGE_LENGTH * 0.3) {
-        splitAt = remaining.lastIndexOf("\n", TELEGRAM_MAX_MESSAGE_LENGTH);
+    // Count rendered UTF-16 units and balance formatting across message boundaries.
+    const tags: { open: string; close: string }[] = [];
+    let chunk = "";
+    let length = 0;
+    const flush = () => {
+      chunks.push(
+        chunk +
+          tags
+            .map((tag) => tag.close)
+            .reverse()
+            .join("")
+      );
+      chunk = tags.map((tag) => tag.open).join("");
+      length = 0;
+    };
+    for (const [token] of html.matchAll(/<[^>]+>|&(?:amp|lt|gt|quot);|./gsu)) {
+      if (token.startsWith("<")) {
+        if (token.startsWith("</")) tags.pop();
+        else {
+          const name = token.slice(1, -1).split(" ", 1)[0];
+          tags.push({ open: token, close: `</${name}>` });
+        }
+      } else {
+        const width = token.startsWith("&") ? 1 : token.length;
+        if (length + width > TELEGRAM_MAX_MESSAGE_LENGTH) flush();
+        length += width;
       }
-      if (splitAt < TELEGRAM_MAX_MESSAGE_LENGTH * 0.3) {
-        splitAt = remaining.lastIndexOf(" ", TELEGRAM_MAX_MESSAGE_LENGTH);
-      }
-      if (splitAt < TELEGRAM_MAX_MESSAGE_LENGTH * 0.3) {
-        splitAt = TELEGRAM_MAX_MESSAGE_LENGTH; // hard cut as last resort
-      }
-      chunks.push(remaining.slice(0, splitAt));
-      remaining = remaining.slice(splitAt).trimStart();
+      chunk += token;
     }
-    if (remaining.length > 0) chunks.push(remaining);
+    if (length) flush();
 
     let lastResult: SentMessage = { id: 0, date: Math.floor(Date.now() / 1000), chatId };
 
@@ -340,45 +353,43 @@ export class GrammyBotBridge implements ITelegramBridge {
     const draftId = this.activeDraftIds.get(chatId) ?? Math.floor(Math.random() * 2147483647) + 1;
     this.activeDraftIds.set(chatId, draftId);
     let fullText = "";
-    let lastDraftTime = 0;
+    let lastDraftTime = -Infinity;
     const THROTTLE_MS = 300;
     const numericChatId = this.toChatId(chatId);
     // Leave headroom for HTML expansion from markdownToTelegramHtml
     const SPLIT_THRESHOLD = TELEGRAM_MAX_MESSAGE_LENGTH - 300;
 
+    let lastPreview = "";
+    const updateDraft = async () => {
+      const preview = fullText.trim();
+      if (
+        fullText === lastPreview ||
+        SILENT_REPLY_TOKEN.startsWith(preview) ||
+        HEARTBEAT_OK_TOKEN.startsWith(preview) ||
+        isSilentReply(preview)
+      )
+        return;
+      const html = markdownToTelegramHtml(fullText);
+      if (html.length >= SPLIT_THRESHOLD) {
+        lastPreview = fullText;
+        return;
+      }
+      try {
+        await this.bot.api.sendMessageDraft(numericChatId, draftId, html, { parse_mode: "HTML" });
+        lastPreview = fullText;
+      } catch {
+        // Draft updates are best-effort.
+      }
+    };
+
     for await (const chunk of textStream) {
       fullText += chunk;
-      // Don't stream silent tokens or heartbeat tokens as visible drafts
-      if (fullText.trim() === "__SILENT__" || fullText.trim() === "NO_ACTION") continue;
-
-      // Never publish here: response hooks have not run yet.
-      const html = markdownToTelegramHtml(fullText);
-      if (html.length >= SPLIT_THRESHOLD) continue;
-
       const now = Date.now();
-      if (now - lastDraftTime >= THROTTLE_MS && fullText.length > 0) {
-        try {
-          await this.bot.api.sendMessageDraft(numericChatId, draftId, html, { parse_mode: "HTML" });
-        } catch {
-          // Draft updates are best-effort
-        }
-        lastDraftTime = now;
-      }
+      if (now - lastDraftTime < THROTTLE_MS) continue;
+      lastDraftTime = now;
+      await updateDraft();
     }
-
-    // Send one final draft update with complete text
-    if (fullText.length > 0 && markdownToTelegramHtml(fullText).length < SPLIT_THRESHOLD) {
-      try {
-        await this.bot.api.sendMessageDraft(
-          numericChatId,
-          draftId,
-          markdownToTelegramHtml(fullText),
-          { parse_mode: "HTML" }
-        );
-      } catch {
-        /* best effort */
-      }
-    }
+    await updateDraft();
 
     return fullText;
   }
@@ -398,7 +409,7 @@ export class GrammyBotBridge implements ITelegramBridge {
   /** Clear active draft and send the final real message */
   async finalizeDraft(chatId: string, text: string): Promise<SentMessage> {
     await this.clearDraft(chatId);
-    if (!text || text.trim().length === 0) {
+    if (!text || !text.trim() || isSilentReply(text) || text.trim() === HEARTBEAT_OK_TOKEN) {
       return { id: 0, date: Math.floor(Date.now() / 1000), chatId };
     }
     return this.sendMessage({ chatId, text });

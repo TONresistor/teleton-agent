@@ -20,6 +20,11 @@ export interface HybridSearchResult {
   vectorScore?: number;
   keywordScore?: number;
   createdAt?: number;
+  path?: string | null;
+  startLine?: number | null;
+  messageId?: string;
+  senderId?: string | null;
+  isFromAgent?: boolean;
   importance?: number;
   lastAccessedAt?: number;
 }
@@ -96,7 +101,8 @@ export class HybridSearch {
       keywordResults,
       vectorWeight,
       keywordWeight,
-      limit
+      limit,
+      true
     );
 
     // Fire-and-forget: track access on returned chunks (deferred to avoid blocking response)
@@ -168,7 +174,7 @@ export class HybridSearch {
       const rows = this.db
         .prepare(
           `
-        SELECT kv.id, k.text, k.source, kv.distance, k.created_at, k.importance, k.last_accessed_at
+        SELECT kv.id, k.text, k.source, k.path, k.start_line AS startLine, kv.distance, k.created_at, k.importance, k.last_accessed_at
         FROM (
           SELECT id, distance
           FROM knowledge_vec
@@ -183,6 +189,8 @@ export class HybridSearch {
         text: string;
         source: string;
         distance: number;
+        path: string | null;
+        startLine: number | null;
         created_at: number | null;
         importance: number | null;
         last_accessed_at: number | null;
@@ -192,6 +200,8 @@ export class HybridSearch {
         id: row.id,
         text: row.text,
         source: row.source,
+        path: row.path,
+        startLine: row.startLine,
         score: 1 - row.distance,
         vectorScore: 1 - row.distance,
         createdAt: row.created_at ?? undefined,
@@ -212,7 +222,7 @@ export class HybridSearch {
       const rows = this.db
         .prepare(
           `
-        SELECT k.id, k.text, k.source, rank as score, k.created_at, k.importance, k.last_accessed_at
+        SELECT k.id, k.text, k.source, k.path, k.start_line AS startLine, rank as score, k.created_at, k.importance, k.last_accessed_at
         FROM knowledge_fts kf
         JOIN knowledge k ON k.rowid = kf.rowid
         WHERE knowledge_fts MATCH ?
@@ -226,6 +236,8 @@ export class HybridSearch {
         text: string;
         source: string;
         score: number;
+        path: string | null;
+        startLine: number | null;
         created_at: number | null;
         importance: number | null;
         last_accessed_at: number | null;
@@ -277,7 +289,7 @@ export class HybridSearch {
       }
 
       const sql = `
-        SELECT mv.id, m.text, m.chat_id as source, mv.distance, m.timestamp
+        SELECT mv.id, m.text, m.chat_id as source, m.id AS messageId, m.sender_id AS senderId, m.is_from_agent, mv.distance, m.timestamp
         FROM (
           SELECT id, distance
           FROM tg_messages_vec
@@ -291,6 +303,9 @@ export class HybridSearch {
         text: string;
         source: string;
         distance: number;
+        messageId: string;
+        senderId: string | null;
+        is_from_agent: number;
         timestamp: number | null;
       }>;
 
@@ -300,6 +315,9 @@ export class HybridSearch {
         source: row.source,
         score: 1 - row.distance,
         vectorScore: 1 - row.distance,
+        messageId: row.messageId,
+        senderId: row.senderId,
+        isFromAgent: Boolean(row.is_from_agent),
         createdAt: row.timestamp ?? undefined,
       }));
     } catch (error) {
@@ -343,7 +361,7 @@ export class HybridSearch {
 
       const sql = `
         SELECT (m.chat_id || char(31) || m.id) AS id,
-               m.text, m.chat_id as source, rank as score, m.timestamp
+               m.text, m.chat_id as source, m.id AS messageId, m.sender_id AS senderId, m.is_from_agent, rank as score, m.timestamp
         FROM tg_messages_fts mf
         JOIN tg_messages m ON m.rowid = mf.rowid
         WHERE ${conditions.join(" AND ")}
@@ -356,6 +374,9 @@ export class HybridSearch {
         text: string;
         source: string;
         score: number;
+        messageId: string;
+        senderId: string | null;
+        is_from_agent: number;
         timestamp: number | null;
       }>;
 
@@ -363,6 +384,9 @@ export class HybridSearch {
         ...row,
         text: row.text ?? "",
         keywordScore: bm25ToScore(row.score),
+        messageId: row.messageId,
+        senderId: row.senderId,
+        isFromAgent: Boolean(row.is_from_agent),
         createdAt: row.timestamp ?? undefined,
       }));
     } catch (error) {
@@ -376,7 +400,8 @@ export class HybridSearch {
     keywordResults: HybridSearchResult[],
     vectorWeight: number,
     keywordWeight: number,
-    limit: number
+    limit: number,
+    deduplicateKnowledge = false
   ): HybridSearchResult[] {
     const byId = new Map<string, HybridSearchResult>();
 
@@ -412,9 +437,18 @@ export class HybridSearch {
       }
     }
 
-    return results
+    const ranked = results
       .filter((r) => r.score >= HYBRID_SEARCH_MIN_SCORE)
-      .sort((a, b) => b.score - a.score)
+      .sort((a, b) => b.score - a.score || (b.createdAt ?? 0) - (a.createdAt ?? 0));
+    if (!deduplicateKnowledge) return ranked.slice(0, limit);
+    const seen = new Set<string>();
+    return ranked
+      .filter((result) => {
+        const key = result.text.trim().replace(/\s+/g, " ");
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
       .slice(0, limit);
   }
 }
