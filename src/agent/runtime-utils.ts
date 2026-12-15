@@ -109,9 +109,9 @@ export function parseRetryAfterMs(errorMessage?: string): number | null {
 export function isTrivialMessage(text: string): boolean {
   const stripped = text.trim();
   if (!stripped) return true;
-  if (!/[a-zA-Z0-9а-яА-ЯёЁ]/.test(stripped)) return true;
+  if (!/[\p{L}\p{N}]/u.test(stripped)) return true;
   const trivial =
-    /^(ok|okay|k|oui|non|yes|no|yep|nope|sure|thanks|merci|thx|ty|lol|haha|cool|nice|wow|bravo|top|parfait|d'accord|alright|fine|got it|np|gg)\.?!?$/i;
+    /^(ok|okay|k|thanks|merci|thx|ty|lol|haha|cool|nice|wow|bravo|top|parfait|got it|np|gg)\.?!?$/i;
   return trivial.test(stripped);
 }
 
