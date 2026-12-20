@@ -213,6 +213,34 @@ describe("AgentRuntime characterization", () => {
     mocks.updateSession.mockReturnValue(mocks.session);
   });
 
+  it("keeps an in-flight turn on its original provider and switches the next one", async () => {
+    const current = config();
+    const runtime = new AgentRuntime(current, "", registry);
+    mocks.selectTools.mockImplementationOnce(async () => {
+      current.agent = {
+        ...current.agent,
+        provider: "openai",
+        model: "gpt-6.2-sol",
+        api_key: "new-test-key",
+      };
+      runtime.updateConfig(current);
+    });
+    const answer = () => iteration(assistantMessage([{ type: "text", text: "ok" }]), "ok");
+    mocks.runModelIteration.mockResolvedValueOnce(answer()).mockResolvedValueOnce(answer());
+    for (const userMessage of ["first", "second"]) {
+      await runtime.processMessage({ chatId: "chat-1", userMessage, toolContext });
+    }
+    expect(mocks.runModelIteration.mock.calls[0][0]).toMatchObject({
+      provider: "anthropic",
+      api_key: "test-key",
+    });
+    expect(mocks.runModelIteration.mock.calls[1][0]).toMatchObject({
+      provider: "openai",
+      model: "gpt-6.2-sol",
+      api_key: "new-test-key",
+    });
+  });
+
   it("returns and persists a simple model response", async () => {
     const message = assistantMessage([{ type: "text", text: "hello" }]);
     mocks.runModelIteration.mockResolvedValueOnce(iteration(message, "hello"));

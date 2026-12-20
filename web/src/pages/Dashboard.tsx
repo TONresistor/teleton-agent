@@ -182,7 +182,7 @@ export function Dashboard() {
             setProvider('');
             void config.handleProviderChange(provider);
           }}>
-          The model will change to the provider’s default. Restart the agent to apply the change.
+          The next message will use the new provider’s default model.
         </DashboardDialog>
       )}
       {config.pendingProvider && pendingMeta && (

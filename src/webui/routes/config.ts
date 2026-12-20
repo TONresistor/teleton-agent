@@ -118,7 +118,7 @@ export function createConfigRoutes(deps: WebUIServerDeps) {
       }
     }
 
-    let body: { value?: unknown };
+    let body: { value?: unknown; apiKey?: unknown; baseUrl?: unknown };
     try {
       body = await c.req.json();
     } catch {
@@ -195,16 +195,57 @@ export function createConfigRoutes(deps: WebUIServerDeps) {
 
     try {
       const parsed = meta.parse(value);
-      const raw = readRawConfig(deps.configPath);
-      const previousValue = getNestedValue(raw, key);
-      setNestedValue(raw, key, parsed);
-
-      // Provider and primary model are one restart-bound configuration change.
-      // Never derive the model from catalog order, and do not hot-reload it
-      // separately while the old provider is still active.
-      if (key === "agent.provider" && parsed !== previousValue) {
-        const providerMeta = getProviderMetadata(parsed as SupportedProvider);
-        setNestedValue(raw, "agent.model", providerMeta.defaultModel);
+      let raw = readRawConfig(deps.configPath);
+      const providerChange =
+        key === "agent.provider" && value !== (raw.agent?.provider ?? "anthropic");
+      let before: ReturnType<typeof readRawConfig> | undefined;
+      if (providerChange) {
+        const provider = value as SupportedProvider;
+        const target = getProviderMetadata(provider);
+        if (provider === "gocoon") return apiError(c, "Gocoon requires a separate setup", 400);
+        if (process.env.TELETON_API_KEY || process.env.TELETON_BASE_URL) {
+          return apiError(c, "Provider is controlled by TELETON_API_KEY or TELETON_BASE_URL", 409);
+        }
+        const apiKey = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
+        const invalid =
+          validateApiKeyFormat(provider, apiKey) ??
+          (target.credentialMode === "api-key"
+            ? CONFIGURABLE_KEYS["agent.api_key"].validate(apiKey)
+            : undefined);
+        if (invalid) return apiError(c, invalid, 400);
+        let baseUrl: string | undefined;
+        let localModel: string | undefined;
+        if (provider === "local") {
+          baseUrl = typeof body.baseUrl === "string" ? body.baseUrl.trim() : "";
+          if (!baseUrl || CONFIGURABLE_KEYS["agent.base_url"].validate(baseUrl))
+            return apiError(c, "Enter a local HTTP or HTTPS endpoint", 400);
+          const { registerLocalModels } = await import("../../providers/model-resolver.js");
+          [localModel] = await registerLocalModels(baseUrl, false);
+          if (!localModel) return apiError(c, "No models available at this local endpoint", 400);
+        } else if (provider === "codex") {
+          const { getCodexApiKey } = await import("../../providers/codex-credentials.js");
+          getCodexApiKey();
+        } else if (provider === "grok-build") {
+          const { assertGrokBuildReady } =
+            await import("../../providers/grok-build-credentials.js");
+          assertGrokBuildReady();
+        }
+        const previous = raw.agent?.provider;
+        raw = readRawConfig(deps.configPath);
+        if (raw.agent?.provider !== previous)
+          return apiError(c, "Provider changed. Refresh and retry.", 409);
+        before = { ...raw };
+        raw.agent = {
+          ...raw.agent,
+          provider,
+          model: localModel ?? target.defaultModel,
+          api_key: target.credentialMode === "api-key" ? apiKey : "",
+        };
+        delete raw.agent.utility_model;
+        if (baseUrl) raw.agent.base_url = baseUrl;
+        else delete raw.agent.base_url;
+      } else {
+        setNestedValue(raw, key, parsed);
       }
 
       // Auto-sync: setting owner_id also adds it to admin_ids
@@ -215,9 +256,30 @@ export function createConfigRoutes(deps: WebUIServerDeps) {
         }
       }
 
-      writeRawConfig(raw, deps.configPath);
-
-      applyRuntimeValue(deps, key, parsed, meta.hotReload);
+      if (before) {
+        const current = deps.agent.getConfig();
+        const previous = current.agent;
+        const next = {
+          ...previous,
+          provider: value as SupportedProvider,
+          model: raw.agent.model,
+          api_key: raw.agent.api_key,
+          base_url: raw.agent.base_url,
+          utility_model: value === "local" ? raw.agent.model : undefined,
+        };
+        writeRawConfig(raw, deps.configPath);
+        try {
+          if (deps.applyConfigKey) deps.applyConfigKey("agent", next);
+          else current.agent = next;
+        } catch (error) {
+          writeRawConfig(before, deps.configPath);
+          deps.applyConfigKey?.("agent", previous);
+          throw error;
+        }
+      } else {
+        writeRawConfig(raw, deps.configPath);
+        applyRuntimeValue(deps, key, parsed, meta.hotReload);
+      }
       CONFIG_SIDE_EFFECTS[key]?.(parsed as string);
 
       // Sync runtime admin_ids too
@@ -259,6 +321,7 @@ export function createConfigRoutes(deps: WebUIServerDeps) {
   // Unset a configurable key
   app.delete("/:key", (c) => {
     const key = c.req.param("key");
+    if (key === "agent.provider") return apiError(c, "Select a replacement provider", 400);
     const meta = CONFIGURABLE_KEYS[key];
     if (!meta) {
       const allowed = Object.keys(CONFIGURABLE_KEYS).join(", ");
@@ -329,6 +392,7 @@ export function createConfigRoutes(deps: WebUIServerDeps) {
         success: true,
         data: {
           needsKey,
+          needsBaseUrl: meta.id === "local",
           keyHint: meta.keyHint,
           keyPrefix: meta.keyPrefix,
           consoleUrl: meta.consoleUrl,

@@ -320,6 +320,13 @@ export const api = {
     });
   },
 
+  async switchProvider(value: string, options: { apiKey?: string; baseUrl?: string } = {}) {
+    return fetchAPI<APIResponse<ConfigKeyData>>("/config/agent.provider", {
+      method: "PUT",
+      body: JSON.stringify({ value, ...options }),
+    });
+  },
+
   async getModelsForProvider(provider: string) {
     return fetchAPI<APIResponse<Array<{ value: string; name: string; description: string }>>>(
       `/config/models/${encodeURIComponent(provider)}`
@@ -330,6 +337,7 @@ export const api = {
     return fetchAPI<
       APIResponse<{
         needsKey: boolean;
+        needsBaseUrl: boolean;
         keyHint: string;
         keyPrefix: string | null;
         consoleUrl: string;

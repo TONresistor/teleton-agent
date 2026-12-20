@@ -5,6 +5,7 @@ import { errMsg } from '../lib/utils';
 
 export interface ProviderMeta {
   needsKey: boolean;
+  needsBaseUrl: boolean;
   keyHint: string;
   keyPrefix: string | null;
   consoleUrl: string;
@@ -34,7 +35,7 @@ export function useConfigState() {
   const [localInputs, setLocalInputs] = useState<Record<string, string>>({});
 
   const loadData = useCallback(() => {
-    Promise.all([api.getStatus(), api.getMemoryStats(), api.getConfigKeys(), api.getToolRag()])
+    return Promise.all([api.getStatus(), api.getMemoryStats(), api.getConfigKeys(), api.getToolRag()])
       .then(([statusRes, statsRes, configRes, ragRes]) => {
         setStatus(statusRes.data);
         setStats(statsRes.data);
@@ -94,31 +95,37 @@ export function useConfigState() {
   const currentModel = getLocal('agent.model');
   useEffect(() => {
     if (!currentProvider) return;
+    let cancelled = false;
+    setModelOptions([]);
     api.getModelsForProvider(currentProvider).then((res) => {
+      if (cancelled) return;
       const models = mergeModelOptions(
         res.data.map((m) => ({ value: m.value, name: m.name })),
         currentModel
       );
       setModelOptions(models);
-    }).catch(() => setModelOptions([]));
+    }).catch(() => { if (!cancelled) setModelOptions([]); });
+    return () => { cancelled = true; };
   }, [currentProvider, currentModel]);
 
   // Handle provider change — gate on API key
   const handleProviderChange = async (newProvider: string) => {
-    if (newProvider === currentProvider) return;
+    if (newProvider === currentProvider || pendingValidating) return;
+    setError(null);
     try {
       const res = await api.getProviderMeta(newProvider);
       const meta = res.data;
-      if (!meta.needsKey) {
+      if (!meta.needsKey && !meta.needsBaseUrl) {
         // No key needed — save directly
-        await saveConfig('agent.provider', newProvider);
+        await api.switchProvider(newProvider);
+        await loadData();
         setPendingProvider(null);
         setPendingMeta(null);
       } else {
         // Show the gated transition zone
         setPendingProvider(newProvider);
         setPendingMeta(meta);
-        setPendingApiKey('');
+        setPendingApiKey(meta.needsBaseUrl ? 'http://localhost:11434/v1' : '');
         setPendingError(null);
       }
     } catch (err) {
@@ -127,24 +134,17 @@ export function useConfigState() {
   };
 
   const handleProviderConfirm = async () => {
-    if (!pendingProvider || !pendingMeta) return;
-    if (pendingMeta.needsKey && !pendingApiKey.trim()) {
-      setPendingError('API key is required');
+    if (!pendingProvider || !pendingMeta || pendingValidating) return;
+    const input = pendingApiKey.trim();
+    if (!input) {
+      setPendingError(pendingMeta.needsBaseUrl ? 'Base URL is required' : 'API key is required');
       return;
     }
     setPendingValidating(true);
     setPendingError(null);
     try {
-      // Validate API key format
-      const valRes = await api.validateApiKey(pendingProvider, pendingApiKey);
-      if (!valRes.data.valid) {
-        setPendingError(valRes.data.error || 'Invalid API key');
-        setPendingValidating(false);
-        return;
-      }
-      // Save provider + API key
-      await api.setConfigKey('agent.api_key', pendingApiKey.trim());
-      await saveConfig('agent.provider', pendingProvider);
+      await api.switchProvider(pendingProvider, pendingMeta.needsBaseUrl ? { baseUrl: input } : { apiKey: input });
+      await loadData();
       setPendingProvider(null);
       setPendingMeta(null);
       setPendingApiKey('');

@@ -25,11 +25,12 @@ export function ProviderSwitchZone({
       <div style={{ fontSize: '13px', fontWeight: 500, marginBottom: '12px' }}>
         Switching to {pendingMeta.displayName}
       </div>
-      {pendingMeta.needsKey && (
+      {(pendingMeta.needsKey || pendingMeta.needsBaseUrl) && (
         <div className="form-group" style={{ marginBottom: '8px' }}>
-          <label>API Key</label>
+          <label>{pendingMeta.needsBaseUrl ? 'Local server URL' : 'API Key'}</label>
           <input
-            type="password"
+            type={pendingMeta.needsBaseUrl ? 'url' : 'password'}
+            disabled={pendingValidating}
             placeholder={pendingMeta.keyHint}
             value={pendingApiKey}
             onChange={(e) => { setPendingApiKey(e.target.value); setPendingError(null); }}

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 
 vi.mock("../../utils/logger.js", () => ({
@@ -163,36 +163,93 @@ describe("Config side-effects on PUT/DELETE", () => {
     expect(applyConfigKey).not.toHaveBeenCalled();
   });
 
-  it("persists the provider default model atomically without hot-reloading it", async () => {
+  describe("live provider switching", () => {
+    const original = {
+      provider: "openrouter",
+      model: "custom/provider-model",
+      api_key: "old-test-key",
+      base_url: "https://old.invalid",
+      utility_model: "old-model",
+      temperature: 0.3,
+    };
     const applyConfigKey = vi.fn();
-    app = createTestApp(
-      { agent: { provider: "openrouter", model: "custom/provider-model" } },
-      {
-        reloadConfig: () => ({
-          agent: { provider: "anthropic", model: "claude-haiku-5-5" },
-        }),
-        applyConfigKey,
-      }
-    );
-    mockReadRawConfig.mockReturnValue({
-      agent: { provider: "openrouter", model: "custom/provider-model" },
+    const change = (body: object) =>
+      app.request("/api/config/agent.provider", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    beforeEach(() => {
+      vi.stubEnv("TELETON_API_KEY", undefined);
+      vi.stubEnv("TELETON_BASE_URL", undefined);
+      app = createTestApp({ agent: original }, { reloadConfig: vi.fn(), applyConfigKey });
+      mockReadRawConfig.mockImplementation(() => ({ agent: { ...original } }));
+    });
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.restoreAllMocks();
     });
 
-    const res = await app.request("/api/config/agent.provider", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ value: "anthropic" }),
-    });
-
-    expect(res.status).toBe(200);
-    expect(mockWriteRawConfig).toHaveBeenCalledTimes(1);
-    expect(mockWriteRawConfig.mock.calls[0]?.[0]).toMatchObject({
-      agent: {
+    it("persists and applies one complete selection", async () => {
+      const res = await change({ value: "anthropic", apiKey: "sk-ant-test-key" });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ data: { hotReload: "instant" } });
+      const agent = {
         provider: "anthropic",
         model: "claude-haiku-5-5",
-      },
+        api_key: "sk-ant-test-key",
+        temperature: 0.3,
+      };
+      expect(mockWriteRawConfig).toHaveBeenCalledOnce();
+      expect(mockWriteRawConfig.mock.calls[0][0].agent).toEqual(agent);
+      expect(applyConfigKey).toHaveBeenCalledOnce();
+      expect(applyConfigKey).toHaveBeenCalledWith("agent", agent);
     });
-    expect(applyConfigKey).not.toHaveBeenCalled();
+
+    it("rejects a missing or incompatible key before saving", async () => {
+      expect((await change({ value: "anthropic" })).status).toBe(400);
+      expect((await change({ value: "anthropic", apiKey: "invalid-test-key" })).status).toBe(400);
+      expect(mockWriteRawConfig).not.toHaveBeenCalled();
+      expect(applyConfigKey).not.toHaveBeenCalled();
+    });
+
+    it("keeps the active provider if persistence fails", async () => {
+      mockWriteRawConfig.mockImplementationOnce(() => {
+        throw new Error("write failed");
+      });
+      expect((await change({ value: "anthropic", apiKey: "sk-ant-test-key" })).status).toBe(500);
+      expect(applyConfigKey).not.toHaveBeenCalled();
+    });
+
+    it("rolls back both settings if runtime application fails", async () => {
+      applyConfigKey.mockImplementationOnce(() => {
+        throw new Error("apply failed");
+      });
+      expect((await change({ value: "anthropic", apiKey: "sk-ant-test-key" })).status).toBe(500);
+      expect(mockWriteRawConfig.mock.calls[1][0].agent).toEqual(original);
+      expect(applyConfigKey).toHaveBeenLastCalledWith("agent", original);
+    });
+
+    it("discovers local models before switching and drops the previous key", async () => {
+      const baseUrl = "http://localhost:11434/v1";
+      vi.spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(Response.json({ data: [] }))
+        .mockResolvedValueOnce(Response.json({ data: [{ id: "local-model" }] }));
+      expect((await change({ value: "local", baseUrl })).status).toBe(400);
+      expect(mockWriteRawConfig).not.toHaveBeenCalled();
+      expect((await change({ value: "local", baseUrl })).status).toBe(200);
+      expect(applyConfigKey).toHaveBeenCalledWith(
+        "agent",
+        expect.objectContaining({
+          provider: "local",
+          base_url: baseUrl,
+          model: "local-model",
+          api_key: "",
+          utility_model: "local-model",
+        })
+      );
+    });
   });
 
   it("preserves a custom model when the configured provider does not change", async () => {

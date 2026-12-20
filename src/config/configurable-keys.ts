@@ -140,7 +140,7 @@ export const CONFIGURABLE_KEYS: Record<string, ConfigKeyMeta> = {
     label: "Provider",
     description: "LLM provider",
     sensitive: false,
-    hotReload: "restart",
+    hotReload: "instant",
     options: getSupportedProviders().map((p) => p.id),
     validate: enumValidator(getSupportedProviders().map((p) => p.id)),
     mask: identity,

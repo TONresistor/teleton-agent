@@ -58,7 +58,7 @@ export class AgentRuntime {
 
     const provider = (config.agent.provider || "anthropic") as SupportedProvider;
     try {
-      const model = getProviderModel(provider, config.agent.model);
+      const model = getProviderModel(provider, config.agent.model, config.agent.base_url);
       const ctx = model.contextWindow;
       this.compactionManager = new CompactionManager({
         enabled: true,
@@ -84,7 +84,11 @@ export class AgentRuntime {
 
     const provider = (config.agent.provider || "anthropic") as SupportedProvider;
     try {
-      const contextWindow = getProviderModel(provider, config.agent.model).contextWindow;
+      const contextWindow = getProviderModel(
+        provider,
+        config.agent.model,
+        config.agent.base_url
+      ).contextWindow;
       this.compactionManager.updateConfig({
         maxTokens: Math.floor(contextWindow * COMPACTION_MAX_TOKENS_RATIO),
         softThresholdTokens: Math.floor(contextWindow * COMPACTION_SOFT_THRESHOLD_RATIO),
@@ -134,8 +138,10 @@ export class AgentRuntime {
         : `turn:${randomUUID()}`);
     let trace: AgentTurnTraceRecorder | undefined;
     try {
+      // A provider switch must not mix two model configurations within a turn.
+      const turnConfig = { ...this.config, agent: { ...this.config.agent } };
       const built = await prepareTurn({ ...opts, turnId }, processStartTime, {
-        config: this.config,
+        config: turnConfig,
         soul: this.soul,
         compactionManager: this.compactionManager,
         contextBuilder: this.contextBuilder,
@@ -160,7 +166,7 @@ export class AgentRuntime {
       });
 
       const loop = await executeAgentLoop(built.turn, opts, trace, {
-        config: this.config,
+        config: turnConfig,
         toolRegistry: this.toolRegistry,
         hookRunner: this.hookRunner,
       });
