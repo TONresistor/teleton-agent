@@ -40,7 +40,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY patches/ patches/
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends python3 make g++ \
+    && apt-get install -y --no-install-recommends ffmpeg python3 make g++ \
     && npm pkg delete scripts.prepare \
     && npm ci --omit=dev \
     && npm cache clean --force \

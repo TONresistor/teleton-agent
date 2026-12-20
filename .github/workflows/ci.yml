@@ -99,6 +99,9 @@ jobs:
       - name: Install WebUI dependencies
         run: npm --prefix web ci --no-audit --no-fund
 
+      - name: Install audio encoder for TTS tests
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+
       - name: Read build runtime
         id: runtime
         run: |

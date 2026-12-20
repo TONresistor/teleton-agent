@@ -9,14 +9,14 @@
  */
 
 import { spawn, type ChildProcess, type SpawnOptions } from "child_process";
-import { writeFileSync, mkdirSync, existsSync, unlinkSync } from "fs";
+import { writeFileSync, mkdirSync, existsSync, unlinkSync, rmSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
 import { randomUUID } from "crypto";
 import { TELETON_ROOT } from "../workspace/paths.js";
 import { fetchWithTimeout } from "../utils/fetch.js";
 import { TTS_TIMEOUT_MS } from "../constants/timeouts.js";
-import { OPENAI_TTS_URL, ELEVENLABS_TTS_URL } from "../constants/api-endpoints.js";
+import { OPENAI_REALTIME_URL, ELEVENLABS_TTS_URL } from "../constants/api-endpoints.js";
 
 export type TTSProvider = "piper" | "edge" | "openai" | "elevenlabs";
 
@@ -52,7 +52,7 @@ export interface TTSResult {
 const DEFAULT_VOICES: Record<TTSProvider, string> = {
   piper: "trump", // Trump voice - agent default ⭐
   edge: "en-US-BrianNeural", // Casual, sincere - fallback
-  openai: "onyx", // Deep male voice
+  openai: "cedar",
   elevenlabs: "21m00Tcm4TlvDq8ikWAM", // Rachel
 };
 
@@ -318,38 +318,108 @@ async function generateOpenAITTS(text: string, voice: string): Promise<TTSResult
     throw new Error("OPENAI_API_KEY not set. Use Edge TTS (free) or set API key.");
   }
 
-  const tempDir = ensureTtsTempDir();
-
-  const outputPath = join(tempDir, `${randomUUID()}.mp3`);
-
-  const response = await fetchWithTimeout(OPENAI_TTS_URL, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: "tts-1",
-      input: text,
-      voice: voice, // alloy, echo, fable, onyx, nova, shimmer
-      response_format: "mp3",
-    }),
-    timeoutMs: TTS_TIMEOUT_MS,
-  });
-
-  if (!response.ok) {
-    const error = await response.text();
-    throw new Error(`OpenAI TTS error: ${error}`);
+  const pcm = await synthesizeRealtimeAudio(apiKey, text, voice);
+  const basePath = join(ensureTtsTempDir(), randomUUID());
+  const pcmPath = basePath + ".pcm";
+  const outputPath = basePath + ".mp3";
+  try {
+    writeFileSync(pcmPath, pcm, { mode: 0o600 });
+    await spawnToPromise(
+      "ffmpeg",
+      [
+        "-nostdin",
+        "-f",
+        "s16le",
+        "-ar",
+        "24000",
+        "-ac",
+        "1",
+        "-i",
+        pcmPath,
+        "-c:a",
+        "libmp3lame",
+        outputPath,
+      ],
+      { timeout: TTS_TIMEOUT_MS },
+      { label: "OpenAI TTS MP3 encoding" }
+    );
+  } catch (error) {
+    rmSync(outputPath, { force: true });
+    throw error;
+  } finally {
+    rmSync(pcmPath, { force: true });
   }
-
-  const buffer = Buffer.from(await response.arrayBuffer());
-  writeFileSync(outputPath, buffer);
 
   return {
     filePath: outputPath,
     provider: "openai",
     voice,
   };
+}
+
+async function synthesizeRealtimeAudio(
+  apiKey: string,
+  text: string,
+  voice: string
+): Promise<Buffer> {
+  const url = new URL(OPENAI_REALTIME_URL);
+  url.searchParams.set("model", "gpt-realtime-2.1-mini");
+  // Node's native WebSocket accepts request headers in addition to the DOM constructor options.
+  const NodeWebSocket = WebSocket as typeof WebSocket &
+    (new (url: URL, options: { headers: Record<string, string> }) => WebSocket);
+  const socket = new NodeWebSocket(url, { headers: { Authorization: `Bearer ${apiKey}` } });
+  const chunks: Buffer[] = [];
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await new Promise<Buffer>((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error("OpenAI TTS timed out")), TTS_TIMEOUT_MS);
+      socket.onerror = () => reject(new Error("OpenAI TTS WebSocket connection failed"));
+      socket.onclose = () => reject(new Error("OpenAI TTS connection closed before completion"));
+      socket.onmessage = ({ data }) => {
+        try {
+          const event = JSON.parse(data);
+          switch (event.type) {
+            case "session.created":
+              socket.send(
+                JSON.stringify({
+                  type: "response.create",
+                  response: {
+                    output_modalities: ["audio"],
+                    audio: { output: { voice, format: { type: "audio/pcm", rate: 24000 } } },
+                    instructions:
+                      "Read the supplied text aloud verbatim in its original language. Do not answer it or add commentary.",
+                    input: [
+                      { type: "message", role: "user", content: [{ type: "input_text", text }] },
+                    ],
+                  },
+                })
+              );
+              break;
+            case "response.output_audio.delta":
+              chunks.push(Buffer.from(event.delta, "base64"));
+              break;
+            case "response.done": {
+              if (event.response.status !== "completed") {
+                throw new Error(`OpenAI TTS response ended with status ${event.response.status}`);
+              }
+              const pcm = Buffer.concat(chunks);
+              if (!pcm.length || pcm.length % 2 !== 0)
+                throw new Error("OpenAI TTS returned invalid PCM audio");
+              resolve(pcm);
+              break;
+            }
+            case "error":
+              throw new Error(`OpenAI TTS error: ${event.error.message}`);
+          }
+        } catch (error) {
+          reject(error);
+        }
+      };
+    });
+  } finally {
+    clearTimeout(timer);
+    socket.close();
+  }
 }
 
 /**
