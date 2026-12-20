@@ -940,6 +940,14 @@ describe("Setup API Routes", () => {
       expect(ConfigSchema.parse).toHaveBeenCalled();
     });
 
+    it("keeps the dashboard on the custom setup port", async () => {
+      const res = await post(createSetupRoutes({ webuiPort: 7780 }), "/config/save", validInput);
+      expect(res.status).toBe(200);
+      const yaml = (writeFileSync as Mock).mock.calls[0][1] as string;
+      expect(yaml).toContain("port: 7780");
+      expect(yaml).toContain("http://localhost:7780");
+    });
+
     it("keeps Telegram send tools out of the generated default tool context", async () => {
       await post(app, "/config/save", validInput);
 

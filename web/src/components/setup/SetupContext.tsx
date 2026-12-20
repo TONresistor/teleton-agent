@@ -51,7 +51,7 @@ export interface WizardData {
   walletAddress: string;
   mnemonicSaved: boolean;
   authSessionId: string;
-  telegramUser: { id: number; firstName: string; username: string } | null;
+  telegramUser: { id: number; firstName: string; username: string; phone?: string } | null;
   authMode: 'qr' | 'phone';
   skipConnect: boolean;
   webuiEnabled: boolean;
@@ -136,7 +136,7 @@ function validateStep(step: number, data: WizardData): boolean {
       if (data.authMode === 'phone') return data.phone.startsWith('+');
       return true;
     case 5:
-      return data.telegramUser !== null || data.skipConnect;
+      return data.telegramUser !== null && (data.authMode === 'phone' || !!data.telegramUser.phone || /^\+\d{5,15}$/.test(data.phone));
     default:
       return false;
   }
@@ -196,6 +196,7 @@ export function SetupProvider({ children }: { children: ReactNode }) {
         ? data.customModel
         : data.model || undefined;
 
+    const qrPhone = data.authMode === 'qr' ? data.telegramUser?.phone : undefined;
     return {
       agent: {
         provider: data.provider,
@@ -208,7 +209,7 @@ export function SetupProvider({ children }: { children: ReactNode }) {
         ...(data.telegramMode === 'bot' ? { mode: 'bot' as const } : {}),
         api_id: data.apiId,
         api_hash: data.apiHash,
-        phone: data.phone,
+        phone: qrPhone ? `+${qrPhone.replace(/^\+/, '')}` : data.phone,
         admin_ids: [data.userId],
         owner_id: data.userId,
         dm_policy: data.telegramMode === 'bot' ? 'admin-only' : data.dmPolicy,
@@ -239,69 +240,30 @@ export function SetupProvider({ children }: { children: ReactNode }) {
     }
   }, [buildConfig]);
 
-  // Silent persist: writes config.yaml WITHOUT marking the wizard complete.
-  // Used before the Telegram auth flow so the backend has a config to merge into.
-  const persistConfig = useCallback(async () => {
-    try {
-      await setup.saveConfig(buildConfig());
-      return true;
-    } catch (err) {
-      setError(errMsg(err));
-      return false;
-    }
-  }, [buildConfig]);
-
+  // Once launched, the setup endpoint no longer exists. Retry only the handoff.
+  const launchToken = useRef<string | null>(null);
   const handleLaunch = useCallback(async () => {
     setLaunching(true);
     setLaunchError('');
     try {
-      const { token } = await setup.launch();
-      // Poll until the agent WebUI is up
-      await setup.pollHealth(30000);
-      // Redirect to the dashboard with token-based auth
-      window.location.href = `/auth/exchange?token=${encodeURIComponent(token)}`;
+      launchToken.current ??= (await setup.launch()).token;
+      await setup.pollHealth();
+      window.location.replace(`/auth/exchange?token=${encodeURIComponent(launchToken.current)}`);
     } catch (err) {
-      setLaunchError(errMsg(err));
-    } finally {
+      setLaunchError(err instanceof TypeError
+        ? 'Could not reach the setup server. Check your connection and try again.'
+        : errMsg(err));
       setLaunching(false);
     }
   }, []);
 
-  // Persist config.yaml as soon as the user reaches the Connect step (user mode),
-  // BEFORE the Telegram auth flow runs. The auth flow (saveSession on the backend)
-  // does a read-modify-write of config.yaml to merge the Telegram credentials, so
-  // the file must already exist by the time the user submits their login code / 2FA
-  // password — otherwise readRawConfig throws "Config file not found". All required
-  // data (api_id/api_hash/phone) is already collected in the preceding Telegram step.
-  // This is silent: it does NOT mark the wizard complete (the Connect UI must stay).
-  const persistRef = useRef(persistConfig);
-  persistRef.current = persistConfig;
-  const preSavedRef = useRef(false);
+  // Wait for QR authorization before validating the required account phone.
+  // If Telegram omits it, ConnectStep collects it for a manual save.
   useEffect(() => {
-    const onConnectStep = step === steps.length - 1 && data.telegramMode === 'user';
-    if (!onConnectStep) {
-      // Reset so a return visit (after editing earlier steps) re-persists.
-      preSavedRef.current = false;
-      return;
-    }
-    // Fire once per visit; the guard prevents an error from spinning a retry loop.
-    if (!preSavedRef.current && !saved) {
-      preSavedRef.current = true;
-      void persistRef.current();
-    }
-  }, [step, steps.length, data.telegramMode, saved]);
-
-  // Auto-save when Telegram connects on the last step (user mode only).
-  // Marks the wizard complete (→ SetupComplete). config.yaml already exists at this
-  // point (persisted on entering Connect + merged with credentials by the backend).
-  // In bot mode, the last step is Wallet — save is triggered by the Finish button.
-  const saveRef = useRef(handleSave);
-  saveRef.current = handleSave;
-  useEffect(() => {
-    if (step === steps.length - 1 && data.telegramUser && data.telegramMode === 'user' && !saved && !loading) {
-      saveRef.current();
-    }
-  }, [step, steps.length, data.telegramUser, data.telegramMode, saved, loading]);
+    if (step !== steps.length - 1 || data.telegramMode !== 'user' || !data.telegramUser) return;
+    if (data.authMode === 'qr' && !data.telegramUser.phone) return;
+    if (!saved && !loading && !error) void handleSave();
+  }, [step, steps.length, data.telegramMode, data.telegramUser, data.authMode, saved, loading, error, handleSave]);
 
   return (
     <SetupContext.Provider

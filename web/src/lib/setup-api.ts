@@ -91,7 +91,7 @@ export const setup = {
       status: "waiting" | "authenticated" | "2fa_required" | "expired";
       token?: string;
       expires?: number;
-      user?: { id: number; firstName: string; username?: string };
+      user?: { id: number; firstName: string; username?: string; phone?: string };
       passwordHint?: string;
     }>("/setup/telegram/qr-refresh", {
       method: "POST",
@@ -112,7 +112,7 @@ export const setup = {
 
   launch: () => fetchSetupAPI<{ token: string }>("/setup/launch", { method: "POST" }),
 
-  pollHealth: async (timeoutMs = 30000): Promise<void> => {
+  pollHealth: async (timeoutMs = 60000): Promise<void> => {
     const start = Date.now();
     const interval = 1000;
     // Wait a beat for the server to restart
@@ -120,18 +120,18 @@ export const setup = {
 
     while (Date.now() - start < timeoutMs) {
       try {
-        const authRes = await fetch("/auth/check", { signal: AbortSignal.timeout(2000) });
+        const authRes = await fetch("/auth/check", { cache: "no-store", signal: AbortSignal.timeout(2000) });
         if (authRes.ok) {
           const json = await authRes.json();
           // The setup server returns { data: { setup: true } } — reject it.
           // The agent WebUI returns { data: { authenticated: bool } } without setup flag.
-          if (json.success && json.data && !json.data.setup) return;
+          if (json.success && typeof json.data?.authenticated === "boolean" && !json.data.setup) return;
         }
       } catch {
         // Server not up yet (connection refused, timeout, etc.)
       }
       await new Promise((r) => setTimeout(r, interval));
     }
-    throw new Error("Agent did not start within the expected time");
+    throw new Error("The dashboard is not ready yet. Try again to reconnect.");
   },
 };

@@ -44,7 +44,7 @@ export function Setup() {
 
       <div className="setup-nav" style={{ alignItems: 'center' }}>
         {step > 0 && (
-          <button className="btn-ghost" onClick={prev} type="button">
+          <button className="btn-ghost" onClick={prev} disabled={loading} type="button">
             Back
           </button>
         )}
@@ -70,7 +70,8 @@ export function Setup() {
             {loading ? <><span className="spinner sm" /> Next</> : `Next: ${nextStepLabel}`}
           </button>
         )}
-        {step === steps.length - 1 && data.telegramMode === 'bot' && (
+        {step === steps.length - 1 && (data.telegramMode === 'bot' ||
+          (data.telegramUser && (error || (data.authMode === 'qr' && !data.telegramUser.phone)))) && (
           <button onClick={handleSave} disabled={!canAdvance || loading} type="button">
             {loading ? <><span className="spinner sm" /> Saving...</> : 'Finish Setup'}
           </button>

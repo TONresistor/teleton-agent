@@ -96,7 +96,7 @@ export interface AuthCodeResult {
 
 export interface AuthVerifyResult {
   status: "authenticated" | "2fa_required";
-  user?: { id: number; firstName: string; username: string };
+  user?: { id: number; firstName: string; username: string; phone?: string };
   passwordHint?: string;
 }
 

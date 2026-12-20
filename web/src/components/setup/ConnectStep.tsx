@@ -107,7 +107,7 @@ export function ConnectStep({ data, onChange }: StepProps) {
         if (result.status === 'authenticated' && result.user) {
           if (qrPollRef.current) clearInterval(qrPollRef.current);
           qrPollRef.current = null;
-          onChange({ ...data, telegramUser: { ...result.user, username: result.user.username ?? '' }, skipConnect: false });
+          onChange({ ...data, authSessionId: sessionId, telegramUser: { ...result.user, username: result.user.username ?? '' }, skipConnect: false });
           setPhase('done');
         } else if (result.status === '2fa_required') {
           if (qrPollRef.current) clearInterval(qrPollRef.current);
@@ -355,6 +355,14 @@ export function ConnectStep({ data, onChange }: StepProps) {
             {loading ? <><span className="spinner sm" /> Verifying...</> : 'Submit'}
           </button>
         </div>
+      )}
+
+      {phase === 'done' && isQr && data.telegramUser && !data.telegramUser.phone && (
+        <label>
+          Telegram did not return your phone number. Enter it with the country code to finish setup.
+          <input type="tel" value={data.phone} placeholder="+33612345678"
+            onChange={(e) => onChange({ ...data, phone: e.target.value })} />
+        </label>
       )}
 
       {/* ── Done ─────────────────────────────────────────── */}

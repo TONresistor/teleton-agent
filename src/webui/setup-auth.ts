@@ -5,6 +5,7 @@
  * Uses direct API invoke (NOT client.start()) for HTTP-compatible auth.
  */
 
+import { Address } from "@ton/core";
 import { TelegramClient, Api } from "telegram";
 import { StringSession } from "telegram/sessions/index.js";
 import { computeCheck } from "telegram/Password.js";
@@ -15,6 +16,12 @@ import { randomBytes } from "crypto";
 import { TELETON_ROOT } from "../workspace/paths.js";
 import { readRawConfig, writeRawConfig } from "../config/configurable-keys.js";
 import { createLogger } from "../utils/logger.js";
+import type { WalletData } from "../ton/wallet-service.js";
+import {
+  captureWalletSetupPassword,
+  stageWalletSetupPassword,
+  type WalletSetupPassword,
+} from "../telegram/wallet-setup-auth.js";
 
 const log = createLogger("Setup");
 
@@ -32,6 +39,7 @@ interface AuthSessionBase {
   apiId: number;
   apiHash: string;
   timer: ReturnType<typeof setTimeout>;
+  walletPassword?: WalletSetupPassword;
 }
 
 interface PhoneAuthSession extends AuthSessionBase {
@@ -52,7 +60,10 @@ type AuthSession = PhoneAuthSession | QrAuthSession;
 export class TelegramAuthManager {
   private session: AuthSession | null = null;
 
-  constructor(private readonly persistConfig = true) {}
+  constructor(
+    private readonly persistConfig = true,
+    private readonly enableWalletPasswordReuse = false
+  ) {}
 
   /**
    * Send verification code to phone number
@@ -232,6 +243,10 @@ export class TelegramAuthManager {
       session.state = "authenticated";
       const user = this.extractUser(result);
       await this.saveSession(session);
+      if (this.enableWalletPasswordReuse && user && this.getSession(authSessionId) === session) {
+        session.walletPassword?.discard();
+        session.walletPassword = captureWalletSetupPassword(session.client, password);
+      }
       log.info("Telegram 2FA authentication successful");
       return { status: "authenticated", user };
     } catch (error: unknown) {
@@ -433,6 +448,28 @@ export class TelegramAuthManager {
     }
   }
 
+  async getTelegramWallet(authSessionId: string) {
+    const session = this.getSession(authSessionId);
+    if (session?.state !== "authenticated") throw new Error("Sign in to Telegram first.");
+    const state = await session.client.invoke(new Api.wallet.GetState());
+    if (this.getSession(authSessionId) !== session) throw new Error("Telegram session expired.");
+    if (state instanceof Api.WalletStateEmpty && !state.creating) return null;
+    if (!(state instanceof Api.WalletState) || state.publicKey.length !== 32)
+      throw new Error("Telegram wallet is not ready. Try again.");
+    return {
+      address: Address.parse(state.address).toString({ bounceable: false }),
+      publicKey: Buffer.from(state.publicKey).toString("hex"),
+    };
+  }
+
+  handoffWalletPassword(wallet: WalletData | null): void {
+    const active = this.session;
+    if (!active || this.getSession(active.id) !== active || !active.walletPassword) return;
+    const { walletPassword } = active;
+    active.walletPassword = undefined;
+    stageWalletSetupPassword(walletPassword, wallet);
+  }
+
   /**
    * Cancel and clean up session
    */
@@ -449,6 +486,7 @@ export class TelegramAuthManager {
     if (!this.session) return;
 
     clearTimeout(this.session.timer);
+    this.session.walletPassword?.discard();
 
     try {
       if (this.session.client.connected) {

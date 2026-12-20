@@ -11,21 +11,24 @@ import type { ServerType } from "@hono/node-server";
 import { cors } from "hono/cors";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { TelegramAuthManager } from "./setup-auth.js";
 import { createSetupRoutes } from "./routes/setup.js";
 import { applySecurityMiddleware, sharedBodyLimit } from "./http-common.js";
 import { findWebDist, createStaticHandler } from "./static-serving.js";
-import { startHonoServer, stopHonoServer } from "../utils/http-server.js";
+import { startHonoServer } from "../utils/http-server.js";
 import { randomBytes } from "node:crypto";
 import YAML from "yaml";
 import { TELETON_ROOT } from "../workspace/paths.js";
 import { createLogger } from "../utils/logger.js";
 import { getErrorMessage } from "../utils/errors.js";
 import { openBrowser } from "../utils/open-browser.js";
+import { loadWallet } from "../ton/wallet-service.js";
 
 const log = createLogger("Setup");
 
 export class SetupServer {
   private app: Hono;
+  private readonly authManager = new TelegramAuthManager(false, true);
   private server: ServerType | null = null;
   private launchResolve: ((token: string) => void) | null = null;
   private launchPromise: Promise<string>;
@@ -82,7 +85,10 @@ export class SetupServer {
     this.app.get("/health", (c) => c.json({ status: "ok" }));
 
     // Mount setup routes
-    this.app.route("/api/setup", createSetupRoutes());
+    this.app.route(
+      "/api/setup",
+      createSetupRoutes({ webuiPort: this.port, authManager: this.authManager })
+    );
 
     // Auth check — setup server is NOT authenticated, return a distinguishable response
     // so pollHealth can tell setup server apart from the real agent WebUI
@@ -93,6 +99,9 @@ export class SetupServer {
     // Launch endpoint — generates auth token and resolves the launch promise
     this.app.post("/api/setup/launch", async (c) => {
       try {
+        if (!this.launchResolve) {
+          return c.json({ success: false, error: "Agent is already starting" }, 409);
+        }
         // Generate auth token
         const token = randomBytes(32).toString("hex");
 
@@ -105,14 +114,14 @@ export class SetupServer {
 
         log.info("Launch requested — auth token generated");
 
-        // Resolve the launch promise AFTER the response is sent — otherwise
-        // server.stop() kills the connection before the client gets the token
-        const resolve = this.launchResolve;
+        // stop() drains this response before handing the port to the agent.
+        c.header("Connection", "close");
+        c.header("Cache-Control", "no-store");
+        this.authManager.handoffWalletPassword(
+          config.telegram?.mode === "bot" ? null : loadWallet()
+        );
+        this.launchResolve(token);
         this.launchResolve = null;
-        if (resolve) {
-          setTimeout(() => resolve(token), 500);
-        }
-
         return c.json({ success: true, data: { token } });
       } catch (error: unknown) {
         return c.json({ success: false, error: getErrorMessage(error) }, 500);
@@ -147,7 +156,11 @@ export class SetupServer {
 
   async stop(): Promise<void> {
     if (this.server) {
-      await stopHonoServer(this.server);
+      const server = this.server;
+      this.server = null;
+      // Let the launch request finish instead of force-closing active sockets.
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await this.authManager.cleanup();
       log.info("Setup server stopped");
     }
   }

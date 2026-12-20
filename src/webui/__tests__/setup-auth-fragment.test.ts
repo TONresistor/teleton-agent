@@ -6,10 +6,11 @@ const mockConnect = vi.fn();
 const mockDisconnect = vi.fn();
 const mockInvoke = vi.fn();
 const mockSessionSave = vi.fn(() => "session-string");
+const fakeAuthKey = Buffer.alloc(256, 2);
 
 vi.mock("telegram", () => {
   class TelegramClient {
-    session = { save: mockSessionSave };
+    session = { save: mockSessionSave, authKey: { getKey: () => fakeAuthKey } };
     connected = true;
     connect = mockConnect;
     disconnect = mockDisconnect;
@@ -23,6 +24,9 @@ vi.mock("telegram", () => {
         constructor(public args: unknown) {}
       },
       SignIn: class {
+        constructor(public args: unknown) {}
+      },
+      CheckPassword: class {
         constructor(public args: unknown) {}
       },
       ResendCode: class {
@@ -132,8 +136,10 @@ vi.mock("../../utils/logger.js", () => ({
 // ── Imports (after mocks) ────────────────────────────────────────────────
 
 import { TelegramAuthManager } from "../setup-auth.js";
-import { Api } from "telegram";
+import { Api, type TelegramClient } from "telegram";
 import { toLong } from "../../utils/gramjs-bigint.js";
+import { takeWalletSetupPassword } from "../../telegram/wallet-setup-auth.js";
+import type { WalletData } from "../../ton/wallet-service.js";
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
@@ -154,6 +160,48 @@ describe("TelegramAuthManager — Fragment support", () => {
 
   afterEach(async () => {
     await manager.cleanup();
+    vi.useRealTimers();
+  });
+
+  it("hands off the verified password only to the same Telegram session and selected wallet", async () => {
+    manager = new TelegramAuthManager(false, true);
+    const sent = makeSentCode(new Api.auth.SentCodeTypeApp({ length: 5 }));
+    mockInvoke.mockResolvedValueOnce(sent);
+    const { authSessionId } = await manager.sendCode(12345, "abcdef", "+88812345678");
+    mockInvoke
+      .mockRejectedValueOnce({ errorMessage: "SESSION_PASSWORD_NEEDED" })
+      .mockResolvedValueOnce({});
+    expect((await manager.verifyCode(authSessionId, "12345")).status).toBe("2fa_required");
+    mockInvoke.mockResolvedValueOnce({}).mockResolvedValueOnce(
+      new Api.auth.Authorization({
+        user: new Api.User({ id: toLong(42), firstName: "Owner" }),
+      })
+    );
+    expect((await manager.verifyPassword(authSessionId, "setup-password")).status).toBe(
+      "authenticated"
+    );
+    const wallet: WalletData = {
+      version: "tg",
+      address: "0:" + "00".repeat(32),
+      publicKey: "11".repeat(32),
+      mnemonic: [],
+      createdAt: "now",
+    };
+    const runtimeClient = { session: { authKey: { getKey: () => fakeAuthKey } } } as TelegramClient;
+    const otherClient = {
+      session: { authKey: { getKey: () => Buffer.alloc(256, 3) } },
+    } as TelegramClient;
+    expect(takeWalletSetupPassword(runtimeClient, wallet)).toBeUndefined();
+    manager.handoffWalletPassword(wallet);
+    await manager.cleanup();
+    expect(takeWalletSetupPassword(otherClient, wallet)).toBeUndefined();
+    expect(
+      takeWalletSetupPassword(runtimeClient, { ...wallet, publicKey: "22".repeat(32) })
+    ).toBeUndefined();
+    const password = takeWalletSetupPassword(runtimeClient, wallet);
+    expect(password?.toString("utf8")).toBe("setup-password");
+    password?.fill(0);
+    expect(takeWalletSetupPassword(runtimeClient, wallet)).toBeUndefined();
   });
 
   describe("sendCode", () => {
