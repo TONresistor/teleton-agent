@@ -95,6 +95,8 @@ describe("CONFIGURABLE_KEYS", () => {
     expect(apiKey.validate("short")).toBeDefined();
     expect(apiKey.validate("long-enough-key-here")).toBeUndefined();
 
-    expect(CONFIGURABLE_KEYS["agent.provider"].options).toHaveLength(16);
+    const providers = CONFIGURABLE_KEYS["agent.provider"].options;
+    expect(providers).toHaveLength(18);
+    expect(providers).toEqual(expect.arrayContaining(["deepseek", "moonshot", "moonshotai"]));
   });
 });

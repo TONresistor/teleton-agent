@@ -2,8 +2,8 @@ import type { ProviderMeta } from '../hooks/useConfigState';
 
 export const SHOW_GOCOON = false;
 
-export const PROVIDER_OPTIONS = ['anthropic', 'openai', 'codex', 'grok-build', 'google', 'xai', 'groq', 'openrouter', 'moonshot', 'mistral', 'cerebras', 'zai', 'minimax', 'huggingface', ...(SHOW_GOCOON ? ['gocoon'] : []), 'local'];
-export const PROVIDER_LABELS = ['Anthropic', 'OpenAI', 'Codex (Auto)', 'Grok Build (Auto)', 'Google', 'xAI', 'Groq', 'OpenRouter', 'Moonshot', 'Mistral', 'Cerebras', 'ZAI (Zhipu)', 'MiniMax', 'HuggingFace', ...(SHOW_GOCOON ? ['Gocoon'] : []), 'Local'];
+export const PROVIDER_OPTIONS = ['anthropic', 'openai', 'codex', 'grok-build', 'google', 'xai', 'groq', 'openrouter', 'deepseek', 'moonshot', 'moonshotai', 'mistral', 'cerebras', 'zai', 'minimax', 'huggingface', ...(SHOW_GOCOON ? ['gocoon'] : []), 'local'];
+export const PROVIDER_LABELS = ['Anthropic', 'OpenAI', 'Codex (Auto)', 'Grok Build (Auto)', 'Google', 'xAI', 'Groq', 'OpenRouter', 'DeepSeek', 'Kimi Coding', 'Moonshot API', 'Mistral', 'Cerebras', 'ZAI (Zhipu)', 'MiniMax', 'HuggingFace', ...(SHOW_GOCOON ? ['Gocoon'] : []), 'Local'];
 
 interface ProviderSwitchZoneProps {
   pendingMeta: ProviderMeta;

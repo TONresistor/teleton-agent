@@ -44,6 +44,8 @@ describe("model request preparation", () => {
     ["openrouter", "openai/gpt-6.1-terra", "low", "low", "reasoning.effort"],
     ["openrouter", "openai/gpt-6.1-terra-pro", "max", "max", "reasoning.effort"],
     ["openrouter", "moonshotai/kimi-k3.1-pro", "max", "max", "reasoning.effort"],
+    ["deepseek", "deepseek-flash", "high", "high", "reasoning_effort"],
+    ["moonshotai", "kimi-k3.1-pro", "high", "high", "reasoning_effort"],
     ["moonshot", "k3.1-pro", "none", "low", "reasoning_effort"],
     ["moonshot", "k3.1-pro-highspeed", "max", "max", "reasoning_effort"],
     ["mistral", "mistral-large-4-0-8", "low", "low", "reasoningEffort"],
