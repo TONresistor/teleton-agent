@@ -46,7 +46,7 @@ export function WelcomeStep({ data, onChange }: StepProps) {
           type="text"
           value={data.agentName}
           onChange={(e) => onChange({ ...data, agentName: e.target.value })}
-          placeholder="Nova"
+          placeholder="Agent"
           className="w-full"
         />
         <div className="helper-text">
@@ -56,20 +56,18 @@ export function WelcomeStep({ data, onChange }: StepProps) {
 
       <div className="form-group">
         <label>Telegram Mode</label>
-        <div style={{ display: 'flex', gap: '8px' }}>
+        <div className="pill-bar" role="group" aria-label="Telegram Mode">
           <button
             type="button"
-            className={data.telegramMode === 'user' ? 'btn-active' : 'btn-ghost'}
+            aria-pressed={data.telegramMode === 'user'}
             onClick={() => onChange({ ...data, telegramMode: 'user' })}
-            style={{ flex: 1 }}
           >
             User Account
           </button>
           <button
             type="button"
-            className={data.telegramMode === 'bot' ? 'btn-active' : 'btn-ghost'}
+            aria-pressed={data.telegramMode === 'bot'}
             onClick={() => onChange({ ...data, telegramMode: 'bot' })}
-            style={{ flex: 1 }}
           >
             Bot
           </button>

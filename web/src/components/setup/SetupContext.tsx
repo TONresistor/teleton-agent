@@ -65,7 +65,7 @@ export interface StepProps {
 
 const DEFAULTS: WizardData = {
   riskAccepted: false,
-  agentName: 'Nova',
+  agentName: 'Agent',
   provider: '',
   apiKey: '',
   gocoonPort: 10000,

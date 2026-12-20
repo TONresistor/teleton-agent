@@ -315,7 +315,7 @@ async function stepAgent(
   // Agent name
   const agentName = await input({
     message: "Give your agent a name (optional)",
-    default: "Nova",
+    default: "Agent",
     theme,
   });
 
