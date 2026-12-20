@@ -54,7 +54,7 @@ COPY bin/ bin/
 COPY src/templates/ src/templates/
 
 # Initialize the mount points before Docker copies them into fresh named volumes.
-ENV TELETON_HOME=/data
+ENV TELETON_HOME=/data XDG_STATE_HOME=/home/node/.local/state
 RUN install -d -o node -g node -m 0700 /data /home/node/.local/state/teleton/wallet-keys \
     && chown -R node:node /app /home/node/.local/state
 VOLUME ["/data", "/home/node/.local/state/teleton/wallet-keys"]
