@@ -1,7 +1,8 @@
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useAgentStatus } from '../hooks/useAgentStatus';
 import { errMsg } from '../lib/utils';
+import { DashboardDialog } from './DashboardDialog';
 
 const API_BASE = '/api';
 const MAX_START_RETRIES = 3;
@@ -11,7 +12,7 @@ function jitter(ms: number): number {
   return ms + ms * 0.3 * Math.random();
 }
 
-export function AgentControl() {
+export function AgentControl({ agentName }: { agentName?: string }) {
   const { state, error } = useAgentStatus();
   const [inflight, setInflight] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -19,6 +20,11 @@ export function AgentControl() {
   const [retrying, setRetrying] = useState(false);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => {
+    abortRef.current?.abort();
+    if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+  }, []);
 
   const displayState = error && state === 'stopped' ? 'error' : state;
   const clearRetry = useCallback(() => {
@@ -46,6 +52,7 @@ export function AgentControl() {
         throw new Error(json.error);
       }
     } catch (err) {
+      if (abortRef.current?.signal.aborted) return;
       if (!retryTimerRef.current && attempt < MAX_START_RETRIES) {
         setRetrying(true);
         const delay = jitter(RETRY_DELAYS[attempt] ?? 4000);
@@ -100,6 +107,27 @@ export function AgentControl() {
 
   const showPlay = displayState === 'stopped' || displayState === 'error';
   const showStop = displayState === 'running';
+
+  if (agentName) {
+    return (
+      <div className="dash-power">
+        {(showPlay || showStop) && (
+          <button className={showPlay ? 'dash-stop start' : 'dash-stop'} disabled={inflight || retrying}
+            onClick={showPlay ? handleStart : handleStopClick}>
+            <span aria-hidden="true" />
+            {retrying ? 'Retrying…' : showPlay ? (inflight ? 'Starting…' : 'Start agent') : (inflight ? 'Stopping…' : 'Stop agent')}
+          </button>
+        )}
+        {actionError && !retrying && <div className="dash-issue" role="alert">{actionError}</div>}
+        {showConfirm && (
+          <DashboardDialog title={`Stop ${agentName}?`} onClose={() => setShowConfirm(false)}
+            confirmLabel="Stop agent" destructive onConfirm={doStop}>
+            Active Telegram sessions will be interrupted.
+          </DashboardDialog>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div style={{ padding: 0, marginBottom: 0 }}>

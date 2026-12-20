@@ -1,278 +1,198 @@
-import { useAgentStatus } from '../hooks/useAgentStatus';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { useAgentStatus } from '../hooks/useAgentStatus';
 import { useConfigState } from '../hooks/useConfigState';
-import { POLICY_OPTIONS } from '../components/TelegramSettingsPanel';
-import { PageTitle } from '../components/Layout';
+import { useResource } from '../hooks/useResource';
+import { AgentControl } from '../components/AgentControl';
+import { ModeSwitch } from '../components/ModeSwitch';
 import { AllowLists } from '../components/AllowLists';
 import { ExecSettingsPanel } from '../components/ExecSettingsPanel';
-import { PillTabs } from '../components/PillTabs';
-import { InfoTip } from '../components/InfoTip';
-import { Select } from '../components/Select';
+import { Segmented } from '../components/Segmented';
+import { DashboardDialog, DashboardPicker } from '../components/DashboardDialog';
+import { DashboardChats } from '../components/DashboardChats';
 import { ModelSelect } from '../components/ModelSelect';
 import { ProviderSwitchZone, PROVIDER_OPTIONS, PROVIDER_LABELS } from '../components/ProviderControl';
-import { api, StatusData, ConversationChat } from '../lib/api';
-import { errMsg, timeAgo } from '../lib/utils';
-import { Skeleton, SkeletonRows } from '../components/Skeleton';
-import { EmptyState } from '../components/EmptyState';
+import { api, type StatusData, type ConversationChat } from '../lib/api';
+import { timeAgo } from '../lib/utils';
+import { SkeletonRows } from '../components/Skeleton';
 import { Alert } from '../components/Alert';
 import { TokenActivity } from '../components/TokenActivity';
-import { ChatAvatar } from '../components/ChatAvatar';
 import { GramIcon } from '../components/GramIcon';
+import './dashboard.css';
 
-function CardHead({ title, desc, right }: { title: ReactNode; desc?: string; right?: ReactNode }) {
-  return (
-    <div className="dash-head">
-      <div className="dash-head-text">
-        <span className="dash-head-title">{title}</span>
-        {desc && <span className="dash-head-desc">{desc}</span>}
-      </div>
-      {right && <div className="dash-head-right">{right}</div>}
-    </div>
-  );
-}
+const POLICIES = [
+  { value: 'open', label: 'All' },
+  { value: 'allowlist', label: 'Allow list' },
+  { value: 'admin-only', label: 'Admins' },
+  { value: 'disabled', label: 'Off' },
+];
 
-function StatusBadge() {
+function AgentSummary({ status, chat, onOpen }: {
+  status: StatusData;
+  chat?: ConversationChat;
+  onOpen: (chat: ConversationChat) => void;
+}) {
   const { state, error } = useAgentStatus();
-  const label = error ? 'Unavailable' : ({ stopped: 'Stopped', starting: 'Starting...', running: 'Running', stopping: 'Stopping...' })[state];
-  return (
-    <span className="dash-status">
-      <span className="dash-orb" aria-hidden="true" style={state !== 'running' || error ? { background: 'var(--text-tertiary)', animation: 'none' } : undefined} />
-      {label}
-    </span>
-  );
-}
-
-function AgentActivity({ status, chats }: { status: StatusData; chats: ConversationChat[] | null }) {
-  const { state, error } = useAgentStatus();
+  const name = status.agentIdentity?.firstName || 'Agent';
   const activity = status.agentActivity;
-  const chat = chats?.find((item) => item.id === activity?.lastChatId);
-  const chatName = chat?.title || chat?.username || activity?.lastChatName;
+  const label = error ? 'Unavailable' : { stopped: 'Stopped', starting: 'Starting…', running: 'Running', stopping: 'Stopping…' }[state];
+  const chatName = chat?.title || chat?.username || activity?.lastChatName || chat?.id;
   const age = activity?.lastProcessedAt ? timeAgo(activity.lastProcessedAt / 1000) : null;
-  const handledAt = age === 'now' ? 'just now' : age && /^\d+[mhd]$/.test(age) ? `${age} ago` : age ? `on ${age}` : null;
-  const label = error
-    ? 'Activity unavailable'
-    : state === 'starting' ? 'Agent starting'
-    : state === 'stopping' ? 'Agent stopping'
-    : state === 'stopped' ? 'Agent stopped'
-    : activity?.processing ? 'Processing a message'
-    : 'Waiting for messages';
+  const when = !age || age === 'now' ? 'just now' : /^\d+[mhd]$/.test(age)
+    ? age.replace(/m$/, ' min') + ' ago' : 'on ' + age;
 
   return (
-    <div className="dash-agent-activity">
-      <span className="dash-agent-activity-state">{label}</span>
-      <span className="dash-agent-activity-last">
-        {handledAt ? `Last handled ${handledAt}` : 'No recent processing yet'}
-        {chatName && handledAt ? ` · ${chatName}` : ''}
-      </span>
-    </div>
+    <>
+      <div className="dash-line">
+        <div className="dash-agent-avatar" aria-hidden="true">{Array.from(name)[0].toUpperCase()}</div>
+        <div className="dash-id">
+          <div className="dash-line">
+            <h2 title={name}>{name}</h2>
+            <span className="dash-state" data-running={state === 'running' && !error}>{label}</span>
+          </div>
+          {status.agentIdentity?.username && <div className="dash-handle">@{status.agentIdentity.username}</div>}
+        </div>
+        <AgentControl agentName={name} />
+      </div>
+      <div className="dash-status">
+        <div>{error ? 'Activity unavailable' : state !== 'running' ? 'Agent ' + label.toLowerCase()
+          : activity?.processing ? 'Processing a message' : 'Waiting for messages'}</div>
+        <div className="dash-last">
+          {age ? 'Last active ' + when : 'No recent processing yet'}
+          {age && chatName && <> in {chat
+            ? <button onClick={() => onOpen(chat)} title={chatName}><span>{chatName}</span> <b className="dash-arrow" /></button>
+            : chatName}</>}
+        </div>
+      </div>
+    </>
   );
 }
 
 export function Dashboard() {
-  const {
-    loading, error, setError, status, stats,
-    getLocal, saveConfig,
-    modelOptions, pendingProvider, pendingMeta,
-    pendingApiKey, setPendingApiKey,
-    pendingValidating, pendingError, setPendingError,
-    handleProviderChange, handleProviderConfirm, handleProviderCancel,
-    loadData,
-  } = useConfigState();
+  const config = useConfigState();
+  const { loading, error, setError, status, stats, getLocal, saveConfig, pendingMeta } = config;
   const navigate = useNavigate();
+  const [live, setLive] = useState<StatusData | null>(null);
+  const [selected, setSelected] = useState<ConversationChat | null>(null);
+  const [showPolicy, setShowPolicy] = useState(false);
+  const [showWallet, setShowWallet] = useState(false);
+  const [provider, setProvider] = useState('');
+  const wallet = useResource(() => api.getWallet().then(r => r.data), []);
+  const chats = useResource(() => api.getConversations().then(r => r.data ?? []), []);
 
-  const handleArraySave = async (key: string, values: string[]) => {
-    try {
-      await api.setConfigKey(key, values);
-      await loadData();
-    } catch (err) {
-      setError(errMsg(err));
-    }
-  };
-
-  // Live metrics (tokens, uptime) + wallet balance + recent chats.
-  const [liveStatus, setLiveStatus] = useState<StatusData | null>(null);
-  const [balance, setBalance] = useState<string | null>(null);
-  const [recent, setRecent] = useState<ConversationChat[] | null>(null);
   useEffect(() => {
     let active = true;
-    let pollTimer: ReturnType<typeof setTimeout> | undefined;
+    let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
-        const response = await api.getStatus();
-        if (active) setLiveStatus(response.data);
+        const { data } = await api.getStatus();
+        if (active) setLive(data);
       } catch {
-        // Keep the last known status during a temporary request failure.
+        // Keep the last known status while the agent is reconnecting.
       } finally {
-        if (active) pollTimer = setTimeout(poll, 1_000);
+        if (active) timer = setTimeout(poll, 1000);
       }
     };
     void poll();
-    api.getWallet().then((r) => { if (active) setBalance(r.data?.balance ?? null); }).catch(() => {});
-    api.getConversations().then((r) => {
-      if (!active) return;
-      const chats = (r.data ?? []).slice().sort((a, b) => (b.last_message_at ?? 0) - (a.last_message_at ?? 0));
-      setRecent(chats);
-    }).catch(() => {});
-    return () => { active = false; if (pollTimer) clearTimeout(pollTimer); };
+    return () => { active = false; clearTimeout(timer); };
   }, []);
 
-  if (loading) {
-    return (
-      <div className="dashboard-root">
-        <div className="header"><PageTitle>Dashboard</PageTitle><p>System overview</p></div>
-        <div className="dash-grid">
-          <div className="card"><Skeleton width={120} height={24} /><Skeleton width="100%" height={48} style={{ marginTop: 14 }} /></div>
-          <div className="card"><Skeleton width={90} height={40} /><Skeleton width="100%" height={48} style={{ marginTop: 14 }} /></div>
-        </div>
-        <div className="card"><SkeletonRows rows={4} /></div>
-      </div>
-    );
-  }
-  if (!status || !stats) return <div className="alert error">Failed to load dashboard data</div>;
-
-  const s = liveStatus ?? status;
-  const provider = pendingProvider ?? getLocal('agent.provider');
-  const modelLabel = modelOptions.find((m) => m.value === getLocal('agent.model'))?.name ?? getLocal('agent.model');
-  const tokens = s.tokenUsage ? `${(s.tokenUsage.totalTokens / 1000).toFixed(1)}K` : '0';
-  const cost = s.tokenUsage?.costIncomplete
-    ? 'Cost incomplete'
-    : `${s.tokenUsage ? `$${s.tokenUsage.totalCost.toFixed(3)}` : '$0.000'} spent`;
-  const recentTop = (recent ?? []).slice(0, 7);
+  const agent = live ?? status;
 
   return (
-    <div className="dashboard-root">
-      <div className="header"><PageTitle>Dashboard</PageTitle><p>System overview</p></div>
-
-      {error && <Alert type="error" message={error} onDismiss={() => setError(null)} style={{ marginBottom: '14px' }} />}
-
-      <div className="dash-grid">
-        {/* ── Agent ── */}
-        <div className="card dash-agent">
-          <CardHead
-            title={<>
-              {s.agentIdentity?.firstName || 'Agent'}
-              {s.agentIdentity?.username && <span className="dash-agent-handle">@{s.agentIdentity.username}</span>}
-            </>}
-            right={<StatusBadge />}
-          />
-          <div className="dash-agent-id">
-            <span className="dash-agent-model-name">{modelLabel}</span>
-          </div>
-          <AgentActivity status={s} chats={recent} />
-          <div className="dash-agent-selects">
-            <div className="dash-hero-field">
-              <span className="dash-hero-label">Provider</span>
-              <Select value={provider} options={PROVIDER_OPTIONS} labels={PROVIDER_LABELS} onChange={handleProviderChange} />
-            </div>
-            <div className="dash-hero-field">
-              <span className="dash-hero-label">Model</span>
-              <ModelSelect
-                provider={getLocal('agent.provider')}
-                value={getLocal('agent.model')}
-                models={modelOptions}
-                onSave={(v) => saveConfig('agent.model', v)}
-              />
-            </div>
-          </div>
+    <>
+      <header className="dash-head">
+        <h1>Dashboard</h1>
+        <button className="dash-wallet" onClick={() => setShowWallet(true)} aria-haspopup="dialog">
+          <GramIcon /><strong>{wallet.data?.balance ?? '—'}</strong> <span>GRAM</span><b className="dash-arrow" />
+        </button>
+      </header>
+      {error && <Alert type="error" message={error} onDismiss={() => setError(null)} />}
+      {loading ? (
+        <div className="dash-grid">
+          {[0, 1, 2, 3].map(i => <div className="dash-panel" key={i}><SkeletonRows rows={4} /></div>)}
         </div>
+      ) : !agent || !stats ? (
+        <button onClick={config.loadData}>Retry loading dashboard</button>
+      ) : (
+        <div className="dash-grid">
+          <section className="dash-panel dash-agent">
+            <AgentSummary status={agent} chat={chats.data?.find(c => c.id === agent.agentActivity?.lastChatId)} onOpen={setSelected} />
+            <div className="dash-property dash-first">
+              <span>Telegram mode</span>
+              <ModeSwitch dashboard />
+            </div>
+            <div className="dash-property">
+              <span>Provider</span>
+              <DashboardPicker title="Provider" value={getLocal('agent.provider')}
+                options={PROVIDER_OPTIONS} labels={PROVIDER_LABELS} onChange={setProvider} />
+            </div>
+            <div className="dash-property">
+              <span>Model</span>
+              <ModelSelect dashboard provider={getLocal('agent.provider')} value={getLocal('agent.model')}
+                models={config.modelOptions} onSave={v => saveConfig('agent.model', v)} />
+            </div>
+          </section>
 
-        {/* ── Usage ── */}
-        <div className="card dash-usage">
-          <CardHead
-            title="Token usage"
-            right={
-              <button type="button" className="dash-gram" onClick={() => navigate('/wallet')}>
-                <GramIcon className="dash-gram-glyph" />
-                <span className="dash-gram-amt">{balance ?? '—'}</span>
-                <span className="dash-gram-unit">GRAM</span>
-              </button>
-            }
-          />
-          <div className="dash-usage-hero">
-            <span className="dash-usage-num">{tokens}</span>
-            <span className="dash-usage-cost">{cost}</span>
-          </div>
-          <TokenActivity />
-        </div>
-      </div>
+          <TokenActivity usage={agent.tokenUsage} />
 
-      {pendingProvider && pendingMeta && (
-        <div className="card" style={{ marginBottom: '12px' }}>
-          <ProviderSwitchZone
-            pendingMeta={pendingMeta}
-            pendingApiKey={pendingApiKey}
-            setPendingApiKey={setPendingApiKey}
-            pendingValidating={pendingValidating}
-            pendingError={pendingError}
-            setPendingError={setPendingError}
-            onConfirm={handleProviderConfirm}
-            onCancel={handleProviderCancel}
-          />
+          <DashboardChats chats={chats.data} error={chats.error} reload={chats.reload}
+            messageCount={stats.messages} selected={selected} onSelect={setSelected} />
+
+          <section className="dash-panel dash-access">
+            <div className="dash-line dash-access-head">
+              <h2>Access policy</h2>
+              <button className="dash-info" onClick={() => setShowPolicy(true)} aria-label="Access policy details">i</button>
+            </div>
+            {(['telegram.dm_policy', 'telegram.group_policy'] as const).map(key => {
+              const label = key === 'telegram.dm_policy' ? 'Direct messages' : 'Group chats';
+              return (
+                <div key={key} className="dash-property">
+                  <span>{label}</span>
+                  <Segmented ariaLabel={label} options={POLICIES} value={getLocal(key)} onChange={v => saveConfig(key, v)} />
+                </div>
+              );
+            })}
+            <div className="dash-rule" />
+            <AllowLists getLocal={getLocal} onSave={async (key, values) => {
+              await api.setConfigKey(key, values);
+              config.loadData();
+            }} />
+            {agent.platform === 'linux' && <ExecSettingsPanel getLocal={getLocal} saveConfig={saveConfig} />}
+          </section>
         </div>
       )}
 
-      {/* ── Recent activity ── */}
-      <div className="card dash-activity">
-        <CardHead
-          title="Recent activity"
-          right={<span className="dash-activity-sub">{stats.messages.toLocaleString()} messages</span>}
-        />
-        {recent === null ? (
-          <SkeletonRows rows={4} />
-        ) : recentTop.length === 0 ? (
-          <EmptyState title="No conversations yet" description="Chat activity appears here once the agent starts talking." />
-        ) : (
-          <>
-            <div className="dash-activity-list">
-              {recentTop.map((c) => {
-                const name = c.title || c.username || c.id;
-                return (
-                  <button type="button" key={c.id} className="dash-activity-row" onClick={() => navigate('/conversations')}>
-                    <ChatAvatar chatId={c.id} name={name} />
-                    <span className="dash-activity-body">
-                      <span className="dash-activity-name">{name}</span>
-                      <span className="dash-activity-snip">{c.last_message || `${c.type} · ${c.message_count} msgs`}</span>
-                    </span>
-                    <span className="dash-activity-time">{timeAgo(c.last_message_at)}</span>
-                  </button>
-                );
-              })}
-            </div>
-            {recent.length > recentTop.length && (
-              <button type="button" className="dash-activity-all" onClick={() => navigate('/conversations')}>
-                View all {recent.length} conversations →
-              </button>
-            )}
-          </>
-        )}
-      </div>
-
-      {/* ── Settings ── */}
-      <div className="dashboard-settings">
-        <div className="card dash-settings">
-          <CardHead title="Access policy" desc="Who can talk to the agent" />
-          <div className="dash-policy">
-            <div className="dash-policy-row">
-              <label className="dash-policy-label">DM Policy <InfoTip text="Who can DM the agent — All, Allow List, Admins only, or Off." /></label>
-              <PillTabs value={getLocal('telegram.dm_policy')} options={POLICY_OPTIONS} onChange={(v) => saveConfig('telegram.dm_policy', v)} ariaLabel="DM policy" />
-            </div>
-            <div className="dash-policy-row">
-              <label className="dash-policy-label">Group Policy <InfoTip text="Which groups the agent responds in — All, Allow List, Admins only, or Off." /></label>
-              <PillTabs value={getLocal('telegram.group_policy')} options={POLICY_OPTIONS} onChange={(v) => saveConfig('telegram.group_policy', v)} ariaLabel="Group policy" />
-            </div>
-          </div>
-        </div>
-        <div className="card dash-card-fill dash-settings">
-          <CardHead title="Allow lists" desc="Trusted Telegram IDs" />
-          <AllowLists getLocal={getLocal} onSave={handleArraySave} />
-        </div>
-        {s.platform === 'linux' && (
-          <div className="card" style={{ gridColumn: '1 / -1' }}>
-            <ExecSettingsPanel getLocal={getLocal} saveConfig={saveConfig} />
-          </div>
-        )}
-      </div>
-    </div>
+      {showWallet && (
+        <DashboardDialog title="Wallet" onClose={() => setShowWallet(false)} confirmLabel="View wallet" onConfirm={() => navigate('/wallet')}>
+          <p>Total balance</p>
+          <strong className="dash-balance">{wallet.data?.balance ?? '—'} GRAM</strong>
+          <p>{wallet.error || wallet.data?.address || (wallet.loading ? 'Loading…' : 'No wallet configured')}</p>
+        </DashboardDialog>
+      )}
+      {showPolicy && (
+        <DashboardDialog title="Access policy" onClose={() => setShowPolicy(false)}>
+          All lets everyone contact the agent. Allow list limits replies to selected users or groups.
+          Admins limits replies to administrators. Off disables replies for that type of chat.
+        </DashboardDialog>
+      )}
+      {provider && (
+        <DashboardDialog title={'Switch to ' + PROVIDER_LABELS[PROVIDER_OPTIONS.indexOf(provider)] + '?'}
+          onClose={() => setProvider('')} confirmLabel="Switch provider" onConfirm={() => {
+            setProvider('');
+            void config.handleProviderChange(provider);
+          }}>
+          The model will change to the provider’s default. Restart the agent to apply the change.
+        </DashboardDialog>
+      )}
+      {config.pendingProvider && pendingMeta && (
+        <DashboardDialog title="Provider credentials" onClose={config.handleProviderCancel} busy={config.pendingValidating}>
+          <ProviderSwitchZone pendingMeta={pendingMeta} pendingApiKey={config.pendingApiKey}
+            setPendingApiKey={config.setPendingApiKey} pendingValidating={config.pendingValidating}
+            pendingError={config.pendingError || error} setPendingError={config.setPendingError}
+            onConfirm={config.handleProviderConfirm} onCancel={config.handleProviderCancel} />
+        </DashboardDialog>
+      )}
+    </>
   );
 }
