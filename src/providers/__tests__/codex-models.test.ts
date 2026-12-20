@@ -5,6 +5,7 @@ import { AgentConfigSchema } from "../../config/schema.js";
 import { getProviderModel } from "../model-resolver.js";
 
 const CODEX_MODELS = [
+  "gpt-6.3-astra",
   "gpt-6.1-terra",
   "gpt-6.1-sol",
   "gpt-6-sol",
@@ -38,10 +39,10 @@ describe("Codex models", () => {
     );
   });
 
-  it("uses GPT-5.6 Terra as the balanced Codex default", () => {
+  it("uses GPT-6.1 Terra as the Codex default", () => {
     const defaultModel = getProviderMetadata("codex").defaultModel;
 
-    expect(defaultModel).toBe("gpt-5.6-terra");
+    expect(defaultModel).toBe("gpt-6.1-terra");
     expect(getModelsForProvider("codex")[0]?.value).toBe(defaultModel);
   });
 

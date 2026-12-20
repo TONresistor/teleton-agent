@@ -169,7 +169,7 @@ describe("Config side-effects on PUT/DELETE", () => {
       { agent: { provider: "openrouter", model: "custom/provider-model" } },
       {
         reloadConfig: () => ({
-          agent: { provider: "anthropic", model: "claude-haiku-4-5-20251001" },
+          agent: { provider: "anthropic", model: "claude-haiku-5-5" },
         }),
         applyConfigKey,
       }
@@ -189,7 +189,7 @@ describe("Config side-effects on PUT/DELETE", () => {
     expect(mockWriteRawConfig.mock.calls[0]?.[0]).toMatchObject({
       agent: {
         provider: "anthropic",
-        model: "claude-haiku-4-5-20251001",
+        model: "claude-haiku-5-5",
       },
     });
     expect(applyConfigKey).not.toHaveBeenCalled();

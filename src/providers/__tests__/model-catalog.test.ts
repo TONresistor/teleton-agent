@@ -211,7 +211,7 @@ describe("provider model catalog", () => {
     expect(model.contextWindow).toBe(1_048_576);
     expect(model.maxTokens).toBe(524_288);
     expect(model.input).toContain("image");
-    expect(model.cost).toEqual({ input: 0.15, output: 0.6, cacheRead: 0.015, cacheWrite: 0 });
+    expect(model.cost).toEqual({ input: 0.075, output: 0.3, cacheRead: 0.0075, cacheWrite: 0 });
     expect(model.thinkingLevelMap?.off).toBeNull();
     expect(model.compat).toMatchObject({ thinkingFormat: "openrouter", supportsStrictMode: true });
   });

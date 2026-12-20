@@ -12,11 +12,11 @@ describe("Grok Build models", () => {
     delete process.env.GROK_CLIENT_VERSION;
   });
 
-  it("defaults to Grok 4.6 while retaining Grok 4.5", () => {
+  it("defaults to Grok 4.7 while retaining earlier models", () => {
     const metadata = getProviderMetadata("grok-build");
     const modelIds = getModelsForProvider("grok-build").map((model) => model.value);
 
-    expect(metadata.defaultModel).toBe("grok-4.6");
+    expect(metadata.defaultModel).toBe("grok-4.7");
     expect(metadata.utilityModel).toBe("grok-4.6");
     expect(modelIds).toEqual(["grok-4.7", "grok-4.6", "grok-4.5"]);
   });

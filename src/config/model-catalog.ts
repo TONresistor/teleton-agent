@@ -183,9 +183,9 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
   ],
   "openai-codex": [
     {
-      value: "gpt-5.6-terra",
-      name: "GPT-5.6 Terra",
-      description: "Balanced agentic coding model, 272K context",
+      value: "gpt-6.1-terra",
+      name: "GPT-6.1 Terra",
+      description: "Agentic reasoning and vision, 500K context",
     },
     {
       value: "gpt-6.2-sol",
@@ -193,14 +193,14 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
       description: "Agentic coding, reasoning and vision, 500K context",
     },
     {
-      value: "gpt-6.2-astra",
-      name: "GPT-6.2 Astra",
+      value: "gpt-6.3-astra",
+      name: "GPT-6.3 Astra",
       description: "Advanced reasoning and vision, 272K context",
     },
     {
-      value: "gpt-6.1-terra",
-      name: "GPT-6.1 Terra",
-      description: "Agentic reasoning and vision, 500K context",
+      value: "gpt-6.2-astra",
+      name: "GPT-6.2 Astra",
+      description: "Advanced reasoning and vision, 272K context",
     },
     {
       value: "gpt-6.1-sol",
@@ -226,6 +226,11 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
       value: "gpt-5.6-sol",
       name: "GPT-5.6 Sol",
       description: "Frontier agentic coding model, 272K context",
+    },
+    {
+      value: "gpt-5.6-terra",
+      name: "GPT-5.6 Terra",
+      description: "Balanced agentic coding model, 272K context",
     },
     {
       value: "gpt-5.6-luna",
@@ -661,7 +666,7 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
     {
       value: "mistral-large-latest",
       name: "Mistral Large",
-      description: "General-purpose multimodal model, 262K context",
+      description: "General-purpose multimodal model, 1M context",
     },
   ],
   cerebras: [
@@ -736,7 +741,7 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
     {
       value: "Qwen/Qwen3.8-27B",
       name: "Qwen3.8 27B",
-      description: "Efficient reasoning and vision, 262K context",
+      description: "Efficient reasoning and vision, 1M context",
     },
     {
       value: "deepseek-ai/DeepSeek-V4-Flash",
@@ -746,7 +751,7 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
     {
       value: "MiniMaxAI/MiniMax-M3",
       name: "MiniMax M3",
-      description: "Agentic multimodal model, 512K effective context",
+      description: "Agentic multimodal model, 1M context",
     },
     {
       value: "Qwen/Qwen3.6-35B-A3B",
@@ -771,7 +776,7 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
     {
       value: "zai-org/GLM-5.2",
       name: "GLM-5.2",
-      description: "Long-horizon reasoning, 262K effective context",
+      description: "Long-horizon reasoning, 1M context",
     },
     {
       value: "openai/gpt-oss-120b",

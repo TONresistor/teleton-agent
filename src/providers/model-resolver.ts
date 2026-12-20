@@ -366,7 +366,7 @@ export function getOutputTokenBudget(
 ): number {
   if (!Number.isFinite(requested) || requested < 1)
     throw new Error("Output token budget must be positive");
-  // Mirror the installed Responses adapter: Codex and transports omitting the field have no such minimum.
+  // Both Responses adapters clamp max_output_tokens to 16 when they send it.
   const responsesKey =
     model.api === "openai-responses"
       ? apiKey?.trim()
@@ -379,7 +379,7 @@ export function getOutputTokenBudget(
     responsesKey !== undefined &&
     !responsesKey.startsWith("sk-");
   const minimum =
-    hasApi(model, "openai-responses") &&
+    (hasApi(model, "openai-responses") || hasApi(model, "openai-codex-responses")) &&
     model.compat?.supportsMaxOutputTokens !== false &&
     !chatGptSignIn
       ? 16

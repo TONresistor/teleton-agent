@@ -580,7 +580,7 @@ describe("model request preparation", () => {
 describe("output budget", () => {
   it("caps output at the model ceiling", () => {
     const request = prepareModelRequest(
-      AgentConfigSchema.parse({ api_key: "test-key", max_tokens: 100000 }),
+      AgentConfigSchema.parse({ api_key: "test-key", max_tokens: 200000 }),
       { context: { messages: [] } }
     );
     expect(request.options.maxTokens).toBe(request.model.maxTokens);
@@ -633,7 +633,11 @@ describe("budget and Google reasoning payloads", () => {
     "uses Anthropic budget thinking for %s without increasing output",
     async (reasoning_effort) => {
       const request = prepareModelRequest(
-        AgentConfigSchema.parse({ api_key: "test-key", reasoning_effort }),
+        AgentConfigSchema.parse({
+          model: "claude-haiku-4-5-20251001",
+          api_key: "test-key",
+          reasoning_effort,
+        }),
         { context: { messages: [{ role: "user", content: "test", timestamp: 1 }] } }
       );
       let payload: unknown;
@@ -691,7 +695,12 @@ describe("budget and Google reasoning payloads", () => {
 
   it("disables optional budget thinking when the answer ceiling is too small", () => {
     const request = prepareModelRequest(
-      AgentConfigSchema.parse({ api_key: "test-key", max_tokens: 1024, reasoning_effort: "high" }),
+      AgentConfigSchema.parse({
+        model: "claude-haiku-4-5-20251001",
+        api_key: "test-key",
+        max_tokens: 1024,
+        reasoning_effort: "high",
+      }),
       { context: { messages: [] } }
     );
     expect(request.options).toMatchObject({ maxTokens: 1024, thinkingEnabled: false });
@@ -798,24 +807,43 @@ describe("effective Responses output minimum", () => {
     }
   );
 
-  it.each(["codex", "anthropic", "google", "groq"] as const)(
+  it("enforces the Codex Responses minimum before the adapter can increase the budget", async () => {
+    const config = AgentConfigSchema.parse({
+      provider: "codex",
+      model: "gpt-6.1-terra",
+      api_key: `header.${Buffer.from(JSON.stringify({ "https://api.openai.com/auth": { chatgpt_account_id: "test-account" } })).toString("base64")}.signature`,
+      max_tokens: 16,
+      reasoning_effort: "none",
+    });
+    const input = { context: { messages: [] } };
+    expect(() => prepareModelRequest({ ...config, max_tokens: 15 }, input)).toThrow(
+      "at least 16 tokens"
+    );
+    const request = prepareModelRequest(config, input);
+    let payload: unknown;
+    await complete(request.model, request.context, {
+      ...request.options,
+      onPayload(value) {
+        payload = value;
+        throw new Error("Stop before network");
+      },
+    });
+    expect(payload).toHaveProperty("max_output_tokens", 16);
+  });
+
+  it.each(["anthropic", "google", "groq"] as const)(
     "does not impose the Responses minimum on %s's other transport",
     async (provider) => {
       const models = {
-        codex: "gpt-5.6-terra",
         anthropic: "claude-haiku-4-5-20251001",
         google: "gemini-3.5-flash",
         groq: "openai/gpt-oss-20b",
       };
-      const key =
-        provider === "codex"
-          ? `header.${Buffer.from(JSON.stringify({ "https://api.openai.com/auth": { chatgpt_account_id: "test-account" } })).toString("base64")}.signature`
-          : "sk-test-only";
       const request = prepareModelRequest(
         AgentConfigSchema.parse({
           provider,
           model: models[provider],
-          api_key: key,
+          api_key: "sk-test-only",
           max_tokens: 1,
           reasoning_effort: "none",
         }),
@@ -831,7 +859,7 @@ describe("effective Responses output minimum", () => {
       });
       expect(request.options.maxTokens).toBe(1);
       expect(payload).toBeDefined();
-      if (provider === "codex") expect(payload).not.toHaveProperty("max_output_tokens");
+      expect(payload).not.toHaveProperty("max_output_tokens");
     }
   );
 

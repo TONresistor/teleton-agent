@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TELEGRAM_MAX_MESSAGE_LENGTH } from "../constants/limits.js";
-import { SUPPORTED_PROVIDER_IDS } from "./providers.js";
+import { getProviderMetadata, SUPPORTED_PROVIDER_IDS } from "./providers.js";
 import { getModelAvailability } from "./model-catalog.js";
 
 export const DMPolicy = z.enum(["allowlist", "open", "admin-only", "disabled"]);
@@ -45,7 +45,7 @@ export const AgentConfigSchema = z
       .url()
       .optional()
       .describe("Base URL for local LLM server (e.g. http://localhost:11434/v1)"),
-    model: z.string().default("claude-haiku-4-5-20251001"),
+    model: z.string().default(getProviderMetadata("anthropic").defaultModel),
     reasoning_effort: ReasoningEffort.default("low"),
     utility_model: z
       .string()
