@@ -125,6 +125,7 @@ export interface SetupConfig {
   tonapi_key?: string;
   toncenter_api_key?: string;
   tavily_api_key?: string;
+  capabilities: { exec: { mode: "off" | "yolo" } };
   webui?: { enabled: boolean };
 }
 

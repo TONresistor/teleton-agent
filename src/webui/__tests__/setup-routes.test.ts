@@ -982,6 +982,21 @@ describe("Setup API Routes", () => {
       expect(ConfigSchema.parse).toHaveBeenCalled();
     });
 
+    it("stores the selected coding mode while keeping admin-only scope", async () => {
+      const res = await post(app, "/config/save", {
+        ...validInput,
+        capabilities: { exec: { mode: "yolo" } },
+      });
+      expect(res.status).toBe(200);
+      expect(ConfigSchema.parse).toHaveBeenCalledWith(
+        expect.objectContaining({
+          capabilities: expect.objectContaining({
+            exec: expect.objectContaining({ mode: "yolo", scope: "admin-only" }),
+          }),
+        })
+      );
+    });
+
     it("keeps the dashboard on the custom setup port", async () => {
       const res = await post(createSetupRoutes({ webuiPort: 7780 }), "/config/save", validInput);
       expect(res.status).toBe(200);

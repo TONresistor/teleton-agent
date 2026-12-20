@@ -45,6 +45,13 @@ it('waits for manual input when Telegram omits the QR account phone', async () =
   expect(vi.mocked(setup.saveConfig).mock.calls[0][0].telegram.phone).toBe('+1234567890');
 });
 
+it.each(['off', 'yolo'] as const)('sends the selected coding agent mode %s', async (execMode) => {
+  const { result } = renderHook(useSetup, { wrapper: SetupProvider });
+  act(() => result.current.setData(data => ({ ...data, execMode })));
+  await act(() => result.current.handleSave());
+  expect(vi.mocked(setup.saveConfig).mock.calls[0][0].capabilities.exec.mode).toBe(execMode);
+});
+
 it('retries the dashboard connection without launching a second agent', async () => {
   const { result } = renderHook(useSetup, { wrapper: SetupProvider });
   vi.mocked(setup.launch).mockResolvedValue({ token: 'test' });

@@ -222,6 +222,7 @@ export function SetupProvider({ children }: { children: ReactNode }) {
       ...(data.tonapiKey ? { tonapi_key: data.tonapiKey } : {}),
       ...(data.toncenterKey ? { toncenter_api_key: data.toncenterKey } : {}),
       ...(data.tavilyKey ? { tavily_api_key: data.tavilyKey } : {}),
+      capabilities: { exec: { mode: data.execMode } },
       webui: { enabled: true },
     };
   }, [data]);
