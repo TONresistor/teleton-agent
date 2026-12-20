@@ -21,16 +21,19 @@ vi.mock("../../ton/wallet-service.js", () => ({
   loadWallet: () => mocks.primary,
   setTelegramWalletVerification: mocks.verified,
   clearTelegramWalletVerification: mocks.revoke,
-  saveWallet: (value: unknown) => {
-    mocks.save(value);
+  saveWallet: (value: unknown, phrase?: Buffer) => {
+    if (phrase) mocks.save(value, phrase.toString("utf8").trimEnd());
+    else mocks.save(value);
     mocks.primary = value;
   },
   hasTelegramWalletSigningKeys: mocks.hasKeys,
+  readStoredTelegramWalletKeys: () => undefined,
   setTelegramWalletSigningKeys: mocks.keepKeys,
   setTelegramWalletUnlocker: vi.fn(),
 }));
 vi.mock("telegram/Password.js", () => ({ computeCheck: mocks.computeCheck }));
 import { TelegramWalletBootstrap } from "../wallet-bootstrap.js";
+import { captureWalletSetupPassword, stageWalletSetupPassword } from "../wallet-setup-auth.js";
 import {
   deriveTelegramWalletKeys,
   NativeTelegramWallet,
@@ -45,6 +48,7 @@ const invoke = vi.fn(),
   getSender = vi.fn();
 const getMessages = vi.fn();
 const client = {
+  session: { authKey: { getKey: () => Buffer.alloc(256, 8) } },
   invoke,
   invokeWithSender,
   sendMessage,
@@ -87,6 +91,7 @@ function reply(id = 900, sender = owner, group = false): Api.Message {
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.hasKeys.mockReturnValue(false);
   getMessages.mockResolvedValue([]);
   mkdirSync(mocks.root, { recursive: true });
   const keys = deriveTelegramWalletKeys(Buffer.from(phrase));
@@ -130,6 +135,35 @@ afterEach(() => {
 });
 
 describe("deterministic Telegram wallet bootstrap", () => {
+  it("uses the Web setup password once to prepare the matched wallet without a 2FA message", async () => {
+    mocks.primary.keySource = "telegram-wallet";
+    const grant = captureWalletSetupPassword(client, "setup-password");
+    if (!grant) throw new Error("Missing simulated setup session");
+    stageWalletSetupPassword(grant, mocks.primary);
+    mocks.hasKeys.mockImplementation(() => mocks.keepKeys.mock.calls.length > 0);
+    controller = new TelegramWalletBootstrap(client, owner);
+    await controller.start();
+    expect(controller.status).toBe("ready");
+    expect(mocks.computeCheck).toHaveBeenCalledTimes(1);
+    expect(mocks.computeCheck.mock.calls[0][1]).toBe("setup-password");
+    expect(mocks.keepKeys).toHaveBeenCalledOnce();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("does not export the wallet with an expired setup password", async () => {
+    vi.useFakeTimers();
+    mocks.primary.keySource = "telegram-wallet";
+    const grant = captureWalletSetupPassword(client, "setup-password");
+    if (!grant) throw new Error("Missing simulated setup session");
+    stageWalletSetupPassword(grant, mocks.primary);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    controller = new TelegramWalletBootstrap(client, owner);
+    await controller.start();
+    expect(controller.status).toBe("linked");
+    expect(invoke.mock.calls.map(([request]) => request.className)).toEqual(["wallet.GetState"]);
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
   it("follows a replaced Telegram wallet at startup and unlocks only on demand", async () => {
     mocks.primary = {
       ...mocks.primary,
@@ -157,6 +191,10 @@ describe("deterministic Telegram wallet bootstrap", () => {
     await controller.consume(reply());
     await vi.waitFor(() => expect(controller?.status).toBe("ready"));
     expect(mocks.keepKeys).toHaveBeenCalledOnce();
+    expect(mocks.save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mnemonic: [], keySource: "telegram-wallet" }),
+      phrase
+    );
     expect(existsSync(join(mocks.root, "telegram-wallet.json"))).toBe(false);
   });
   it.each(["address", "publicKey"])(
@@ -222,7 +260,7 @@ describe("deterministic Telegram wallet bootstrap", () => {
     expect(message.message).toBe("");
     expect(mocks.computeCheck).not.toHaveBeenCalled();
   });
-  it("accepts only the owner's reply to the exact private request, recovers keys and never persists password/phrase", async () => {
+  it("accepts only the owner's exact reply and passes the recovered phrase to wallet storage", async () => {
     controller = new TelegramWalletBootstrap(client, owner);
     const job = controller.start();
     await vi.waitFor(() => expect(controller?.status).toBe("waiting_2fa"));
@@ -239,6 +277,10 @@ describe("deterministic Telegram wallet bootstrap", () => {
     expect(getSender.mock.calls.map((row) => row[0])).toEqual([2, 3]);
     expect(existsSync(join(mocks.root, "telegram-wallet.json"))).toBe(false);
     expect(mocks.keepKeys).toHaveBeenCalledOnce();
+    expect(mocks.save).toHaveBeenCalledWith(
+      expect.objectContaining({ keySource: "telegram-wallet" }),
+      phrase
+    );
     expect(JSON.stringify(sendMessage.mock.calls)).not.toContain("private-password");
     expect(await controller.consume(reply())).toBe(true);
     expect(mocks.computeCheck).toHaveBeenCalledTimes(1);

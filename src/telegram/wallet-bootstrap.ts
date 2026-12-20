@@ -7,6 +7,11 @@ import { Address } from "@ton/core";
 import { randomUUID } from "node:crypto";
 import { TELETON_ROOT } from "../workspace/paths.js";
 import {
+  discardWalletSetupPassword,
+  hasWalletSetupPassword,
+  takeWalletSetupPassword,
+} from "./wallet-setup-auth.js";
+import {
   combineWalletShares,
   decryptWalletShare,
   deriveTelegramWalletKeys,
@@ -21,6 +26,7 @@ import {
   setTelegramWalletVerification,
   clearTelegramWalletVerification,
   hasTelegramWalletSigningKeys,
+  readStoredTelegramWalletKeys,
   setTelegramWalletSigningKeys,
   setTelegramWalletUnlocker,
   type WalletData,
@@ -109,19 +115,21 @@ export class TelegramWalletBootstrap {
   start(): Promise<void> {
     if (this.job || this.stopped || this.status === "blocked") return this.job ?? Promise.resolve();
     clearTelegramWalletVerification();
-    this.job = this.run().catch(async (error) => {
-      if (this.stopped) return;
-      clearTelegramWalletVerification();
-      this.setStatus("blocked", code(error));
-      const message =
-        code(error) === "TELEGRAM_WALLET_ALREADY_EXISTS"
-          ? "Your Telegram account already has a different wallet. It was kept unchanged. Automatic association only handles a new/empty Telegram wallet; switching belongs to the future migration flow. No funds were moved."
-          : `Telegram wallet setup is blocked: ${code(error)}. No transaction was sent.`;
-      await this.notify(message);
-    });
+    this.job = this.run()
+      .catch(async (error) => {
+        if (this.stopped) return;
+        clearTelegramWalletVerification();
+        this.setStatus("blocked", code(error));
+        const message =
+          code(error) === "TELEGRAM_WALLET_ALREADY_EXISTS"
+            ? "Your Telegram account already has a different wallet. It was kept unchanged. Automatic association only handles a new/empty Telegram wallet; switching belongs to the future migration flow. No funds were moved."
+            : `Telegram wallet setup is blocked: ${code(error)}. No transaction was sent.`;
+        await this.notify(message);
+      })
+      .finally(() => discardWalletSetupPassword(this.client));
     return this.job;
   }
-  async unlockSigner(state?: Api.WalletState): Promise<void> {
+  async unlockSigner(state?: Api.WalletState, allowPrompt = true): Promise<void> {
     this.checkStopped();
     const current = state ?? (await this.rpc(this.client.invoke(new Api.wallet.GetState())));
     this.checkStopped();
@@ -138,12 +146,18 @@ export class TelegramWalletBootstrap {
     }
     this.assertPrimaryMatches(current);
     if (hasTelegramWalletSigningKeys()) return;
+    try {
+      if (this.restoreSigner(current)) return;
+    } catch (error) {
+      this.setStatus("blocked", code(error));
+      throw error;
+    }
 
     if (!this.signingJob) {
       const waiting = new Promise<void>((resolve) => {
         this.waitingForUnlock = resolve;
       });
-      const result = this.recoverSigning(current)
+      const result = this.recoverSigning(current, allowPrompt)
         .catch((error) => {
           if (!this.stopped) this.setStatus("blocked", code(error));
           throw error;
@@ -234,8 +248,14 @@ export class TelegramWalletBootstrap {
     } catch {}
     return true;
   }
-  private async password(purpose: "recover" | "associate" = "recover"): Promise<Buffer> {
+  private async password(
+    purpose: "recover" | "associate" = "recover",
+    allowPrompt = true
+  ): Promise<Buffer> {
     this.checkStopped();
+    const setupPassword = takeWalletSetupPassword(this.client, loadWallet());
+    if (setupPassword) return setupPassword;
+    if (!allowPrompt) throw new Error("WALLET_SETUP_PASSWORD_UNAVAILABLE");
     if (this.records.length >= 1000) throw new Error("AUTH_REQUEST_LIMIT");
     const sent = await this.client.sendMessage(String(this.adminId), {
       message: `[Teleton wallet — 2FA]\nTelegram requires your 2FA password to ${purpose === "associate" ? "associate the TgWallet created during onboarding" : "unlock this account's wallet signing key"}. Reply to THIS message with the password only, within 5 minutes. Your reply bypasses AI, memory and logs and will be deleted from this chat. Do not send a recovery phrase. This does not authorize a payment.`,
@@ -257,20 +277,14 @@ export class TelegramWalletBootstrap {
     });
   }
   private async associate(primary: WalletData) {
-    if (primary.keySource || ![12, 24].includes(primary.mnemonic.length))
-      throw new Error("ASSOCIATION_KEY_SOURCE_INVALID");
-    const phrase = Buffer.from(primary.mnemonic.join(" "));
-    let seeds: ReturnType<typeof deriveTelegramWalletKeys>;
-    try {
-      seeds = deriveTelegramWalletKeys(phrase);
-    } finally {
-      phrase.fill(0);
-    }
+    if (primary.keySource) throw new Error("ASSOCIATION_KEY_SOURCE_INVALID");
+    const seeds = readStoredTelegramWalletKeys(primary);
+    if (!seeds) throw new Error("WALLET_VAULT_RECORD_MISSING");
     const anchor = keyPairFromSeed(seeds.anchorSeed);
     const signing = keyPairFromSeed(seeds.signingSeed);
     let passwordProof: Api.TypeInputCheckPasswordSRP | undefined;
     try {
-      const wallet = new NativeTelegramWallet(anchor.publicKey, primary.walletId);
+      const wallet = new NativeTelegramWallet(anchor.publicKey, seeds.walletId);
       if (
         !wallet.address.equals(Address.parse(primary.address)) ||
         signing.publicKey.toString("hex") !== primary.publicKey
@@ -292,10 +306,11 @@ export class TelegramWalletBootstrap {
         )
           throw new Error("PRIMARY_WALLET_CHANGED");
         saveWallet({
-          ...primary,
+          ...current,
           keySource: "telegram-wallet",
           mnemonic: [],
           telegramAssociation: "linked",
+          telegramVault: true,
         });
         privateJSON(ASSOCIATION_FILE, {
           address: primary.address,
@@ -433,7 +448,7 @@ export class TelegramWalletBootstrap {
       this.setStatus("disabled");
       return;
     }
-    if (primary?.version === "tg" && primary.telegramAssociation === "pending") {
+    if (primary.telegramAssociation === "pending") {
       await this.associate(primary);
       return;
     }
@@ -443,13 +458,32 @@ export class TelegramWalletBootstrap {
     if (primary.keySource === "telegram-wallet") {
       this.followWallet(state, primary);
       setTelegramWalletUnlocker(() => this.unlockSigner());
+    } else {
+      this.assertPrimaryMatches(state);
+    }
+    try {
+      if (this.restoreSigner(state)) {
+        setTelegramWalletUnlocker(() => this.unlockSigner());
+        return;
+      }
+    } catch (error) {
+      // Keep a freshly verified wallet readable while its local signer is unavailable.
+      setTelegramWalletVerification(state.address, Buffer.from(state.publicKey).toString("hex"));
+      this.setStatus("blocked", code(error));
       return;
     }
-    await this.recoverSigning(state);
+    if (!primary.keySource) {
+      await this.recoverSigning(state);
+    } else if (state.canExportPhrase && hasWalletSetupPassword(this.client, loadWallet())) {
+      try {
+        await this.unlockSigner(state, false);
+      } catch {
+        if (!this.stopped) this.setStatus("linked");
+      }
+    }
   }
 
-  private primaryMatches(state: Api.TypeWalletState): boolean {
-    const selected = loadWallet();
+  private primaryMatches(state: Api.TypeWalletState, selected = loadWallet()): boolean {
     return (
       state instanceof Api.WalletState &&
       selected?.version === "tg" &&
@@ -459,8 +493,11 @@ export class TelegramWalletBootstrap {
     );
   }
 
-  private assertPrimaryMatches(state: Api.TypeWalletState): void {
-    if (!this.primaryMatches(state)) throw new Error("PRIMARY_WALLET_MISMATCH");
+  private assertPrimaryMatches(state: Api.TypeWalletState): WalletData {
+    const selected = loadWallet();
+    if (!selected || !this.primaryMatches(state, selected))
+      throw new Error("PRIMARY_WALLET_MISMATCH");
+    return selected;
   }
 
   private followWallet(state: Api.WalletState, previous: WalletData): void {
@@ -468,6 +505,7 @@ export class TelegramWalletBootstrap {
     const publicKey = Buffer.from(state.publicKey);
     if (publicKey.length !== 32) throw new Error("WALLET_KEY_MISMATCH");
     if (!this.primaryMatches(state)) {
+      clearTelegramWalletVerification();
       saveWallet({
         version: "tg",
         address,
@@ -483,7 +521,41 @@ export class TelegramWalletBootstrap {
     this.setStatus("linked");
   }
 
-  private async recoverSigning(state: Api.WalletState): Promise<void> {
+  private restoreSigner(state: Api.WalletState): boolean {
+    const selected = this.assertPrimaryMatches(state);
+    const keys = readStoredTelegramWalletKeys(selected);
+    if (!keys) return false;
+    try {
+      const current = this.assertPrimaryMatches(state);
+      if (
+        current.keySource !== "telegram-wallet" ||
+        !current.telegramVault ||
+        current.walletId !== keys.walletId ||
+        current.anchorPublicKey !== keys.anchorPublicKey
+      ) {
+        saveWallet({
+          ...current,
+          keySource: "telegram-wallet",
+          telegramAssociation: "linked",
+          telegramVault: true,
+          walletId: keys.walletId,
+          anchorPublicKey: keys.anchorPublicKey,
+        });
+      }
+      if (
+        !setTelegramWalletVerification(state.address, Buffer.from(state.publicKey).toString("hex"))
+      )
+        throw new Error("PRIMARY_WALLET_MISMATCH");
+      setTelegramWalletSigningKeys(keys);
+      this.setStatus("ready");
+      return true;
+    } finally {
+      keys.anchorSeed.fill(0);
+      keys.signingSeed.fill(0);
+    }
+  }
+
+  private async recoverSigning(state: Api.WalletState, allowPrompt = true): Promise<void> {
     this.assertPrimaryMatches(state);
     if (!state.canExportPhrase) throw new Error("WALLET_EXPORT_UNAVAILABLE");
     let proof: Api.TypeInputCheckPasswordSRP | undefined;
@@ -502,7 +574,7 @@ export class TelegramWalletBootstrap {
         )
           throw error;
         this.assertPrimaryMatches(state);
-        const password = await this.password();
+        const password = await this.password("recover", allowPrompt);
         try {
           this.setStatus("recovering");
           const parameters = await this.rpc(this.client.invoke(new Api.account.GetPassword()));
@@ -555,21 +627,23 @@ export class TelegramWalletBootstrap {
         if (!wallet) throw new Error("WALLET_ADDRESS_MISMATCH");
         const currentState = await this.rpc(this.client.invoke(new Api.wallet.GetState()));
         this.checkStopped();
-        this.assertPrimaryMatches(currentState);
+        const selected = this.assertPrimaryMatches(currentState);
         if (
           !(currentState instanceof Api.WalletState) ||
           !wallet.address.equals(Address.parse(currentState.address)) ||
           !signing.publicKey.equals(Buffer.from(currentState.publicKey))
         )
           throw new Error("WALLET_KEY_MISMATCH");
-        const selected = loadWallet();
-        if (selected?.keySource === "telegram-wallet") {
-          saveWallet({
+        saveWallet(
+          {
             ...selected,
             anchorPublicKey: pair.publicKey.toString("hex"),
             walletId: wallet.walletId,
-          });
-        }
+            keySource: "telegram-wallet",
+            telegramAssociation: "linked",
+          },
+          phrase
+        );
         if (
           !setTelegramWalletVerification(
             state.address,
@@ -578,11 +652,10 @@ export class TelegramWalletBootstrap {
         )
           throw new Error("PRIMARY_WALLET_MISMATCH");
         setTelegramWalletSigningKeys(keys);
+        setTelegramWalletUnlocker(() => this.unlockSigner());
         this.setStatus("ready");
-        if (this.waitingForUnlock && proof)
-          await this.notify(
-            "Telegram wallet signing is ready for this session. No transaction was sent."
-          );
+        if (this.waitingForUnlock && proof && allowPrompt)
+          await this.notify("Telegram wallet signing is ready. No transaction was sent.");
       } finally {
         signing.secretKey.fill(0);
         keys.anchorSeed.fill(0);
