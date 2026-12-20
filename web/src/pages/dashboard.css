@@ -63,7 +63,7 @@
 /* Agent */
 .dashboard-shell .dash-agent-avatar, .dash-chat .chat-avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; align-items: center; justify-content: center; display: flex; color: white; font-size: 17px; font-weight: 570; letter-spacing: -.4px; background: linear-gradient(150deg, #61c9ff, #2585e3); }
 .dashboard-shell .dash-agent-avatar { width: 54px; height: 54px; background: linear-gradient(150deg, #6dcaff 0%, #2195ff 51%, #2665db 100%); font-size: 26px; font-weight: 600; margin-right: 14px; }
-.dash-id { min-width: 0; }
+.dash-id { flex: 1; min-width: 0; }
 .dash-id h2, .dash-handle, .dash-select span, .dash-last, .dash-last button span, .dash-thread-head h2, .dash-chat-copy b {
   overflow: hidden;
   text-overflow: ellipsis;

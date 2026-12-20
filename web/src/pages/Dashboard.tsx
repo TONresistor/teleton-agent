@@ -49,10 +49,10 @@ function AgentSummary({ status, chat, onOpen }: {
           <div className="dash-line">
             <h2 title={name}>{name}</h2>
             <span className="dash-state" data-running={state === 'running' && !error}>{label}</span>
+            <AgentControl agentName={name} />
           </div>
           {status.agentIdentity?.username && <div className="dash-handle">@{status.agentIdentity.username}</div>}
         </div>
-        <AgentControl agentName={name} />
       </div>
       <div className="dash-status">
         <div>{error ? 'Activity unavailable' : state !== 'running' ? 'Agent ' + label.toLowerCase()
