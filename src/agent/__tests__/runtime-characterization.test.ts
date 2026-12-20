@@ -223,7 +223,13 @@ describe("AgentRuntime characterization", () => {
       toolContext,
     });
 
-    expect(result).toEqual({ content: "hello", toolCalls: [], streamed: false });
+    expect(result).toEqual({
+      content: "hello",
+      status: "completed",
+      stopReason: "completed",
+      toolCalls: [],
+      streamed: false,
+    });
     expect(mocks.runModelIteration).toHaveBeenCalledOnce();
     expect(mocks.updateSession).toHaveBeenCalledWith(
       "chat-1",
@@ -236,13 +242,13 @@ describe("AgentRuntime characterization", () => {
 
   it("executes one tool batch before returning the final response", async () => {
     const toolCall = { type: "toolCall" as const, id: "call-1", name: "lookup", arguments: {} };
-    const first = assistantMessage([toolCall], "toolUse");
+    const first = assistantMessage([{ type: "text", text: "Checking..." }, toolCall], "toolUse");
     const final = assistantMessage([{ type: "text", text: "done" }]);
     mocks.selectTools.mockResolvedValue([
       { name: "lookup", description: "Lookup", parameters: Type.Object({}) },
     ]);
     mocks.runModelIteration
-      .mockResolvedValueOnce(iteration(first))
+      .mockResolvedValueOnce(iteration(first, "Checking..."))
       .mockResolvedValueOnce(iteration(final, "done"));
     mocks.executeToolBatch.mockResolvedValue({
       toolPlans: [{ block: toolCall, blocked: false, blockReason: "", params: {} }],
@@ -311,7 +317,11 @@ describe("AgentRuntime characterization", () => {
       toolContext,
     });
 
-    expect(result.content).toBe("fallback");
+    expect(result).toMatchObject({
+      content: "fallback",
+      status: "completed",
+      stopReason: "completed_with_fallback",
+    });
     expect(mocks.runModelIteration).toHaveBeenCalledTimes(2);
     expect(mocks.executeToolBatch).not.toHaveBeenCalled();
     expect(mocks.traceUpdateTarget).toHaveBeenCalledWith(
@@ -387,6 +397,10 @@ describe("AgentRuntime characterization", () => {
         userMessage: "send",
         toolContext,
       });
+      expect(result).toMatchObject({
+        status: "error",
+        stopReason: "context_overflow_after_action",
+      });
       expect(result.content).toContain("will not retry");
       expect(result.toolCalls).toHaveLength(1);
       expect(mocks.runModelIteration).toHaveBeenCalledTimes(2);
@@ -434,6 +448,7 @@ describe("AgentRuntime characterization", () => {
         userMessage: "send",
         toolContext,
       });
+      expect(result).toMatchObject({ status: "budget_exhausted", stopReason: "output_budget" });
       expect(result.content).toContain("partial answer");
       expect(result.content).toContain("truncated");
       expect(mocks.executeToolBatch).not.toHaveBeenCalled();

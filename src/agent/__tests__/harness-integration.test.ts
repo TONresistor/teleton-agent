@@ -121,6 +121,7 @@ describe("Minimal harness regressions", () => {
       toolContext: { bridge: bridge(), db: mocks.db, config: config(), senderId: 1 },
     });
     expect(result.toolCalls?.[0].result?.success).toBe(false);
+    expect(result).toMatchObject({ status: "error", stopReason: "empty_response" });
     expect(result.content).toContain("couldn't generate a final response");
     expect(result.content).not.toContain("I executed");
   });
@@ -308,8 +309,11 @@ describe("Minimal harness regressions", () => {
         return toolAnswer();
       })
       .mockResolvedValue(toolAnswer());
-    const task = getTaskStore(mocks.db).createTask(origin);
-    const handler = new ScheduledTaskHandler(runtime, bridge(), config(1));
+    const tasks = getTaskStore(mocks.db);
+    const task = tasks.createTask(origin);
+    const child = tasks.createTask({ ...origin, dependsOn: [task.id] });
+    const b = bridge();
+    const handler = new ScheduledTaskHandler(runtime, b, config(1));
     const first = handler.execute(taskMessage(task, 10) as any);
     await vi.waitFor(() => expect(mocks.complete).toHaveBeenCalledTimes(1));
     const second = handler.execute(taskMessage(task, 11) as any);
@@ -320,9 +324,60 @@ describe("Minimal harness regressions", () => {
     release();
     await Promise.all([first, second]);
     expect(runtime.getActiveTurnCount()).toBe(0);
+    expect(tasks.getTask(task.id)).toMatchObject({
+      status: "failed",
+      error: expect.stringContaining("iteration_budget"),
+    });
+    expect(tasks.getTask(child.id)?.status).toBe("cancelled");
+    expect(b.bot.api.sendMessage).not.toHaveBeenCalled();
     expect(effect).toHaveBeenCalledTimes(1);
     expect(mocks.db.prepare("SELECT COUNT(*) AS n FROM action_executions").get().n).toBe(1);
   });
+  it("fails a recurring run without publishing a truncated answer", async () => {
+    const { runtime, effect } = runtimeWithAction(2);
+    const tasks = getTaskStore(mocks.db);
+    const task = tasks.createTask({
+      ...origin,
+      payload: JSON.stringify({ type: "agent_task", instructions: "Write report" }),
+    });
+    mocks.complete
+      .mockResolvedValueOnce(toolAnswer())
+      .mockResolvedValueOnce(answer("part", "length"));
+    const b = bridge();
+    await new ScheduledTaskHandler(runtime, b, config()).executeRecurring(
+      tasks.startTask(task.id)!
+    );
+    expect(tasks.getTask(task.id)).toMatchObject({
+      status: "failed",
+      error: expect.stringContaining("output_budget"),
+    });
+    expect(b.bot.api.sendMessage).not.toHaveBeenCalled();
+    expect(effect).toHaveBeenCalledOnce();
+  });
+
+  it("preserves the action receipt when time runs out after execution", async () => {
+    const { runtime, effect } = runtimeWithAction(2);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    effect.mockImplementationOnce(async () => {
+      clock.mockReturnValue(now + config().agent.max_turn_duration_ms + 1);
+      return { success: true, data: { proof: "confirmed" } };
+    });
+    mocks.complete.mockResolvedValueOnce(toolAnswer());
+    const result = await runtime.processMessage({
+      chatId: "timeout",
+      userMessage: "perform action",
+      toolContext: { bridge: bridge(), db: mocks.db, config: config(), senderId: 1 },
+    });
+    expect(result).toMatchObject({
+      status: "budget_exhausted",
+      stopReason: "time_budget",
+      toolCalls: [{ result: { success: true, data: { proof: "confirmed" } } }],
+    });
+    expect(effect).toHaveBeenCalledOnce();
+    expect(mocks.complete).toHaveBeenCalledOnce();
+  });
+
   it("keeps a streamed silent reply out of both previews and final messages", async () => {
     mocks.stream.mockReturnValue({
       result: async () => answer("__SILENT__"),

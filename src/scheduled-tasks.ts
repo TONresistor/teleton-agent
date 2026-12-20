@@ -258,12 +258,17 @@ export class ScheduledTaskHandler {
     const prompt = await executeScheduledTask(task, this.agent, context, registry, parentResults, {
       failOnToolError: true,
     });
-    return this.agent.processMessage({
+    const response = await this.agent.processMessage({
       ...turn,
       chatId: context.chatId,
       isGroup: context.isGroup,
       userMessage: prompt,
       toolContext: context,
     });
+    // Never publish partial output or unblock dependents on an interrupted turn.
+    if (response.status !== "completed") {
+      throw new Error(`Agent task did not complete: ${response.stopReason}`);
+    }
+    return response;
   }
 }

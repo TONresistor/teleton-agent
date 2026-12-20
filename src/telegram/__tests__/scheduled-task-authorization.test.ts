@@ -35,7 +35,11 @@ describe("ScheduledTaskHandler authority", () => {
   };
   const agent = {
     getToolRegistry: vi.fn(() => registry),
-    processMessage: vi.fn(async () => ({ content: "done" })),
+    processMessage: vi.fn(async () => ({
+      content: "done",
+      status: "completed",
+      stopReason: "completed",
+    })),
   };
   const config = { telegram: { admin_ids: [999] } };
   const savedMessage = {

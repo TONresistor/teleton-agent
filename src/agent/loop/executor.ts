@@ -51,10 +51,9 @@ export async function executeAgentLoop(
   const retry = { overflowResets: 0, rateLimitRetries: 0, serverErrorRetries: 0 };
   let finalResponse: LoopResult["finalResponse"] = null;
   let lastResponse: LoopResult["finalResponse"] = null;
-  let stopReason = "completed";
+  let stopReason: LoopResult["stopReason"] = "completed";
   let forcedContent: string | undefined;
   const totalToolCalls: CompletedToolCall[] = [];
-  const accumulatedTexts: string[] = [];
   const accumulatedUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalCost: 0 };
   let wasStreamed = false;
   let streamAccumulatedText = "";
@@ -112,7 +111,7 @@ export async function executeAgentLoop(
 
     if (assistantMsg.stopReason === "length") {
       stopReason = "output_budget";
-      const partialText = [...accumulatedTexts, response.text].filter(Boolean).join("\n");
+      const partialText = response.text.trim();
       forcedContent =
         (partialText ? partialText + "\n\n" : "") +
         "The model response was truncated at its output limit. " +
@@ -215,7 +214,6 @@ export async function executeAgentLoop(
       }
     }
 
-    if (response.text) accumulatedTexts.push(response.text);
     const toolCalls = response.message.content.filter((block) => block.type === "toolCall");
 
     if (toolCalls.length === 0) {
@@ -227,6 +225,7 @@ export async function executeAgentLoop(
     }
 
     if (!deps.toolRegistry || !toolContext) {
+      stopReason = "missing_tool_context";
       log.error("Cannot execute tools: registry or context missing");
       break;
     }
@@ -311,7 +310,6 @@ export async function executeAgentLoop(
     session,
     context,
     totalToolCalls,
-    accumulatedTexts,
     accumulatedUsage,
     wasStreamed,
     iterations: iteration,

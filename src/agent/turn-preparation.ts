@@ -86,7 +86,12 @@ export async function prepareTurn(
       log.info("Message blocked by keyword filter");
       return {
         kind: "early",
-        response: { content: hookResult.blockMessage ?? "", toolCalls: [] },
+        response: {
+          status: "error",
+          stopReason: "message_blocked",
+          content: hookResult.blockMessage ?? "",
+          toolCalls: [],
+        },
       };
     }
     if (hookResult.additionalContext) {
@@ -118,7 +123,10 @@ export async function prepareTurn(
       const content = msgEvent.blockReason.startsWith("Hook enforcement failed")
         ? "Request blocked because an enforcement hook failed. Check the agent logs."
         : "";
-      return { kind: "early", response: { content, toolCalls: [] } };
+      return {
+        kind: "early",
+        response: { status: "error", stopReason: "message_blocked", content, toolCalls: [] },
+      };
     }
     effectiveMessage = sanitizeForContext(msgEvent.text);
     if (msgEvent.additionalContext) {

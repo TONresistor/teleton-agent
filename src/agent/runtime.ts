@@ -177,8 +177,10 @@ export class AgentRuntime {
           errorMessage: "Agent loop failed to produce a response",
         });
         return {
+          status: "error",
+          stopReason: loop.stopReason,
           content: "Internal error: Agent loop failed to produce a response.",
-          toolCalls: [],
+          toolCalls: loop.totalToolCalls,
         };
       }
 
@@ -190,16 +192,11 @@ export class AgentRuntime {
         this.hookRunner
       );
       trace.finish({
-        status:
-          loop.stopReason === "context_overflow_after_action"
-            ? "error"
-            : loop.stopReason.endsWith("budget")
-              ? "budget_exhausted"
-              : "completed",
+        status: response.status,
         calls: loop.totalToolCalls,
         iterations: loop.iterations,
         usage: loop.accumulatedUsage,
-        stopReason: loop.stopReason,
+        stopReason: response.stopReason,
         provider: loop.activeProvider,
         model: loop.activeModel,
       });
