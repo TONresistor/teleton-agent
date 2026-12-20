@@ -1,7 +1,9 @@
 import type { ProviderMeta } from '../hooks/useConfigState';
 
-export const PROVIDER_OPTIONS = ['anthropic', 'openai', 'codex', 'grok-build', 'google', 'xai', 'groq', 'openrouter', 'moonshot', 'mistral', 'cerebras', 'zai', 'minimax', 'huggingface', 'gocoon', 'local'];
-export const PROVIDER_LABELS = ['Anthropic', 'OpenAI', 'Codex (Auto)', 'Grok Build (Auto)', 'Google', 'xAI', 'Groq', 'OpenRouter', 'Moonshot', 'Mistral', 'Cerebras', 'ZAI (Zhipu)', 'MiniMax', 'HuggingFace', 'Gocoon', 'Local'];
+export const SHOW_GOCOON = false;
+
+export const PROVIDER_OPTIONS = ['anthropic', 'openai', 'codex', 'grok-build', 'google', 'xai', 'groq', 'openrouter', 'deepseek', 'moonshot', 'moonshotai', 'mistral', 'cerebras', 'zai', 'minimax', 'huggingface', ...(SHOW_GOCOON ? ['gocoon'] : []), 'local'];
+export const PROVIDER_LABELS = ['Anthropic', 'OpenAI', 'Codex (Auto)', 'Grok Build (Auto)', 'Google', 'xAI', 'Groq', 'OpenRouter', 'DeepSeek', 'Kimi Coding', 'Moonshot API', 'Mistral', 'Cerebras', 'ZAI (Zhipu)', 'MiniMax', 'HuggingFace', ...(SHOW_GOCOON ? ['Gocoon'] : []), 'Local'];
 
 interface ProviderSwitchZoneProps {
   pendingMeta: ProviderMeta;
@@ -23,11 +25,12 @@ export function ProviderSwitchZone({
       <div style={{ fontSize: '13px', fontWeight: 500, marginBottom: '12px' }}>
         Switching to {pendingMeta.displayName}
       </div>
-      {pendingMeta.needsKey && (
+      {(pendingMeta.needsKey || pendingMeta.needsBaseUrl) && (
         <div className="form-group" style={{ marginBottom: '8px' }}>
-          <label>API Key</label>
+          <label>{pendingMeta.needsBaseUrl ? 'Local server URL' : 'API Key'}</label>
           <input
-            type="password"
+            type={pendingMeta.needsBaseUrl ? 'url' : 'password'}
+            disabled={pendingValidating}
             placeholder={pendingMeta.keyHint}
             value={pendingApiKey}
             onChange={(e) => { setPendingApiKey(e.target.value); setPendingError(null); }}

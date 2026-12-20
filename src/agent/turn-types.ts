@@ -30,7 +30,18 @@ export interface ProcessMessageOptions {
   sessionKey?: string;
 }
 
+type LoopStopReason =
+  | "completed"
+  | "completed_with_fallback"
+  | "iteration_budget"
+  | "time_budget"
+  | "output_budget"
+  | "context_overflow_after_action"
+  | "missing_tool_context";
+
 export interface AgentResponse {
+  status: "completed" | "budget_exhausted" | "error";
+  stopReason: LoopStopReason | "message_blocked" | "response_blocked" | "empty_response";
   content: string;
   toolCalls?: CompletedToolCall[];
   streamed?: boolean;
@@ -61,11 +72,10 @@ export interface LoopResult {
   session: SessionEntry;
   context: Context;
   totalToolCalls: CompletedToolCall[];
-  accumulatedTexts: string[];
   accumulatedUsage: UsageAccumulator;
   wasStreamed: boolean;
   iterations: number;
-  stopReason: string;
+  stopReason: LoopStopReason;
   activeProvider: SupportedProvider;
   activeModel: string;
   forcedContent?: string;

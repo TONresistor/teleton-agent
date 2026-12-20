@@ -93,16 +93,20 @@ install_docker() {
   info "Pulling Docker image..."
   if docker pull "${DOCKER_IMAGE}"; then
     ok "Teleton Docker image pulled"
+    local mounts="-v teleton-data:/data -v teleton-wallet-keys:/home/node/.local/state/teleton/wallet-keys"
+    if [[ -d "$HOME/.teleton" ]]; then
+      mounts="-v ~/.teleton:/data -v teleton-wallet-keys:/home/node/.local/state/teleton/wallet-keys"
+    fi
     echo ""
     echo -e "${BOLD}Next steps:${NC}"
     echo "  # Setup (interactive)"
-    echo "  docker run -it -v ~/.teleton:/data ${DOCKER_IMAGE} setup"
+    echo "  docker run -it ${mounts} ${DOCKER_IMAGE} setup"
     echo ""
     echo "  # Start agent (background)"
-    echo "  docker run -d -v ~/.teleton:/data --name teleton ${DOCKER_IMAGE}"
+    echo "  docker run -d ${mounts} --name teleton ${DOCKER_IMAGE}"
     echo ""
     echo "  # Health check"
-    echo "  docker run -it -v ~/.teleton:/data ${DOCKER_IMAGE} doctor"
+    echo "  docker run -it ${mounts} ${DOCKER_IMAGE} doctor"
   else
     error "Docker pull failed"
   fi

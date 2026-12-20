@@ -16,7 +16,6 @@ const ALL_STEP_COMPONENTS: Record<string, typeof WelcomeStep> = {
   welcome: WelcomeStep,
   provider: ProviderStep,
   config: ConfigStep,
-  wallet: WalletStep,
   telegram: TelegramStep,
   connect: ConnectStep,
 };
@@ -33,6 +32,9 @@ export function Setup() {
   }
 
   const stepMeta = steps[step];
+  if (stepMeta.id === 'wallet' || (stepMeta.id === 'connect' && data.walletAction === 'create-telegram')) {
+    return <WalletStep />;
+  }
   const StepComponent = stepMeta ? ALL_STEP_COMPONENTS[stepMeta.id] : undefined;
   const nextStepLabel = step < steps.length - 1 ? steps[step + 1].label : '';
 
@@ -44,7 +46,7 @@ export function Setup() {
 
       <div className="setup-nav" style={{ alignItems: 'center' }}>
         {step > 0 && (
-          <button className="btn-ghost" onClick={prev} type="button">
+          <button className="btn-ghost" onClick={prev} disabled={loading} type="button">
             Back
           </button>
         )}
@@ -70,7 +72,8 @@ export function Setup() {
             {loading ? <><span className="spinner sm" /> Next</> : `Next: ${nextStepLabel}`}
           </button>
         )}
-        {step === steps.length - 1 && data.telegramMode === 'bot' && (
+        {step === steps.length - 1 && data.telegramUser &&
+          (error || (data.authMode === 'qr' && !data.telegramUser.phone)) && (
           <button onClick={handleSave} disabled={!canAdvance || loading} type="button">
             {loading ? <><span className="spinner sm" /> Saving...</> : 'Finish Setup'}
           </button>

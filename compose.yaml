@@ -1,0 +1,14 @@
+services:
+  teleton:
+    image: ghcr.io/tonresistor/teleton-agent:latest
+    build: .
+    init: true
+    volumes:
+      - data:/data
+      - wallet-keys:/home/node/.local/state/teleton/wallet-keys
+
+volumes:
+  data:
+    name: teleton-data
+  wallet-keys:
+    name: teleton-wallet-keys

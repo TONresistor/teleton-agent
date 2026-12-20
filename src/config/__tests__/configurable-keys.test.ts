@@ -35,8 +35,13 @@ const VALIDATION_CASES = [
   ["telegram.admin_ids", "abc", false],
   ["telegram.admin_ids", "-5", false],
   ["telegram.allow_from", "999", true],
+  ["telegram.allow_from", "-999", false],
   ["telegram.allow_from", "xyz", false],
   ["telegram.group_allow_from", "777", true],
+  ["telegram.group_allow_from", "-100123", true],
+  ["telegram.group_allow_from", "0", false],
+  ["telegram.group_allow_from", "-1.5", false],
+  ["telegram.group_allow_from", "-9007199254740992", false],
   ["telegram.group_allow_from", "bad", false],
 ] as const satisfies ReadonlyArray<readonly [ConfigurableKey, string, boolean]>;
 
@@ -45,6 +50,7 @@ const PARSE_CASES = [
   ["telegram.admin_ids", "123456", 123456],
   ["telegram.allow_from", "999", 999],
   ["telegram.group_allow_from", "777", 777],
+  ["telegram.group_allow_from", "-100123", -100123],
 ] as const satisfies ReadonlyArray<readonly [ConfigurableKey, string, number]>;
 
 const ARRAY_KEYS = [
@@ -89,6 +95,8 @@ describe("CONFIGURABLE_KEYS", () => {
     expect(apiKey.validate("short")).toBeDefined();
     expect(apiKey.validate("long-enough-key-here")).toBeUndefined();
 
-    expect(CONFIGURABLE_KEYS["agent.provider"].options).toHaveLength(16);
+    const providers = CONFIGURABLE_KEYS["agent.provider"].options;
+    expect(providers).toHaveLength(18);
+    expect(providers).toEqual(expect.arrayContaining(["deepseek", "moonshot", "moonshotai"]));
   });
 });

@@ -22,6 +22,11 @@ interface CatalogModelOption extends ModelOption {
 const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
   anthropic: [
     {
+      value: "claude-haiku-5-5",
+      name: "Claude Haiku 5.5",
+      description: "Fast reasoning and vision, 1M context",
+    },
+    {
       value: "claude-fable-5-2",
       name: "Claude Fable 5.2",
       description: "Advanced reasoning and vision, 1M context",
@@ -30,11 +35,6 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
       value: "claude-sonnet-5-5",
       name: "Claude Sonnet 5.5",
       description: "Balanced agentic coding, reasoning, vision, 1M context",
-    },
-    {
-      value: "claude-haiku-5-5",
-      name: "Claude Haiku 5.5",
-      description: "Fast reasoning and vision, 1M context",
     },
     {
       value: "claude-opus-5-5",
@@ -77,11 +77,6 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
       description: "Reasoning and vision, 1M context",
     },
     {
-      value: "claude-opus-4-5-20251101",
-      name: "Claude Opus 4.5",
-      description: "Reasoning and vision, 200K context",
-    },
-    {
       value: "claude-sonnet-4-6",
       name: "Claude Sonnet 4.6",
       description: "Balanced reasoning and vision, 1M context",
@@ -97,6 +92,11 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
       value: "gpt-6.2-sol",
       name: "GPT-6.2 Sol",
       description: "Agentic coding, reasoning and vision, 272K effective context",
+    },
+    {
+      value: "gpt-6.3-astra",
+      name: "GPT-6.3 Astra",
+      description: "Reasoning, vision, 272K context",
     },
     {
       value: "gpt-6.2-astra",
@@ -168,24 +168,12 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
       name: "GPT-5.4 Mini",
       description: "Efficient reasoning and vision, 400K context",
     },
-    {
-      value: "gpt-5.4-nano",
-      name: "GPT-5.4 Nano",
-      description: "High-volume reasoning, vision, 400K context",
-    },
-    { value: "gpt-4o", name: "GPT-4o", description: "Balanced multimodal model, 128K context" },
-    { value: "gpt-4.1", name: "GPT-4.1", description: "General-purpose model, 1M context" },
-    {
-      value: "gpt-4.1-mini",
-      name: "GPT-4.1 Mini",
-      description: "Efficient general-purpose model, 1M context",
-    },
   ],
   "openai-codex": [
     {
-      value: "gpt-5.6-terra",
-      name: "GPT-5.6 Terra",
-      description: "Balanced agentic coding model, 272K context",
+      value: "gpt-6.1-terra",
+      name: "GPT-6.1 Terra",
+      description: "Agentic reasoning and vision, 500K context",
     },
     {
       value: "gpt-6.2-sol",
@@ -193,14 +181,14 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
       description: "Agentic coding, reasoning and vision, 500K context",
     },
     {
-      value: "gpt-6.2-astra",
-      name: "GPT-6.2 Astra",
+      value: "gpt-6.3-astra",
+      name: "GPT-6.3 Astra",
       description: "Advanced reasoning and vision, 272K context",
     },
     {
-      value: "gpt-6.1-terra",
-      name: "GPT-6.1 Terra",
-      description: "Agentic reasoning and vision, 500K context",
+      value: "gpt-6.2-astra",
+      name: "GPT-6.2 Astra",
+      description: "Advanced reasoning and vision, 272K context",
     },
     {
       value: "gpt-6.1-sol",
@@ -228,6 +216,11 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
       description: "Frontier agentic coding model, 272K context",
     },
     {
+      value: "gpt-5.6-terra",
+      name: "GPT-5.6 Terra",
+      description: "Balanced agentic coding model, 272K context",
+    },
+    {
       value: "gpt-5.6-luna",
       name: "GPT-5.6 Luna",
       description: "Fast and affordable agentic coding model, 272K context",
@@ -248,29 +241,25 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
   ],
   google: [
     {
-      value: "gemini-4-argon",
-      name: "Gemini 4 Argon",
-      description: "Agentic reasoning and vision, 1M context",
-    },
-    {
       value: "gemini-3.8-flash",
       name: "Gemini 3.8 Flash",
       description: "Fast multimodal reasoning, 1M context",
     },
     {
-      value: "gemini-3.7-flash",
-      name: "Gemini 3.7 Flash",
-      description: "Multimodal reasoning, 1M context",
+      value: "gemini-4-carbon",
+      name: "Gemini 4 Carbon",
+      description: "Reasoning, vision, 1M context",
+    },
+    { value: "gemini-4-neon", name: "Gemini 4 Neon", description: "Reasoning, vision, 1M context" },
+    {
+      value: "gemini-4-hydrogen",
+      name: "Gemini 4 Hydrogen",
+      description: "Reasoning, vision, 1M context",
     },
     {
       value: "gemini-3.6-flash",
       name: "Gemini 3.6 Flash",
       description: "Agentic and multimodal, reasoning, 1M context",
-    },
-    {
-      value: "gemini-3.5-flash",
-      name: "Gemini 3.5 Flash",
-      description: "Coding and sustained agentic work, reasoning, 1M context",
     },
     {
       value: "gemini-3.5-flash-lite",
@@ -290,14 +279,14 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
   ],
   xai: [
     {
-      value: "grok-4.6",
-      name: "Grok 4.6",
-      description: "Agentic reasoning and vision, 500K context",
-    },
-    {
       value: "grok-4.7",
       name: "Grok 4.7",
       description: "Coding and agentic work, reasoning, vision, 500K context",
+    },
+    {
+      value: "grok-4.6",
+      name: "Grok 4.6",
+      description: "Agentic reasoning and vision, 500K context",
     },
     {
       value: "grok-4.5",
@@ -312,14 +301,14 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
   ],
   groq: [
     {
-      value: "qwen/qwen3.8-27b",
-      name: "Qwen3.8 27B (Preview)",
-      description: "Fast reasoning and vision, 131K context",
-    },
-    {
       value: "openai/gpt-oss-120b",
       name: "GPT OSS 120B",
       description: "Large reasoning model, 131K context",
+    },
+    {
+      value: "qwen/qwen3.8-27b",
+      name: "Qwen3.8 27B (Preview)",
+      description: "Fast reasoning and vision, 131K context",
     },
     {
       value: "openai/gpt-oss-20b",
@@ -328,6 +317,54 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
     },
   ],
   openrouter: [
+    {
+      value: "anthropic/claude-sonnet-5.5",
+      name: "Claude Sonnet 5.5",
+      description: "Balanced reasoning and vision via OpenRouter, 1M context",
+    },
+    {
+      value: "openai/gpt-6.3-astra",
+      name: "GPT-6.3 Astra",
+      description: "Reasoning, vision, 1M context",
+    },
+    {
+      value: "openai/gpt-6.2-astra-pro",
+      name: "GPT-6.2 Astra Pro",
+      description: "Reasoning, vision, 1M context",
+    },
+    {
+      value: "openai/gpt-6.2-sol-pro",
+      name: "GPT-6.2 Sol Pro",
+      description: "Reasoning, vision, 1M context",
+    },
+    {
+      value: "google/gemini-4-carbon",
+      name: "Gemini 4 Carbon",
+      description: "Reasoning, vision, 1M context",
+    },
+    {
+      value: "google/gemini-4-neon",
+      name: "Gemini 4 Neon",
+      description: "Reasoning, vision, 1M context",
+    },
+    {
+      value: "google/gemini-4-hydrogen",
+      name: "Gemini 4 Hydrogen",
+      description: "Reasoning, vision, 1M context",
+    },
+    { value: "z-ai/glm-5.4", name: "GLM 5.4", description: "Reasoning, vision, 1M context" },
+    {
+      value: "minimax/minimax-m4",
+      name: "MiniMax M4",
+      description: "Reasoning, vision, 1M context",
+    },
+    { value: "x-ai/grok-4.6", name: "Grok 4.6", description: "Reasoning, vision, 500K context" },
+    { value: "qwen/qwen4-max", name: "Qwen4 Max", description: "Reasoning, vision, 1M context" },
+    {
+      value: "qwen/qwen4-35b-a3b",
+      name: "Qwen4 35B A3B",
+      description: "Reasoning, vision, 1M context",
+    },
     {
       value: "openai/gpt-6.2-sol",
       name: "GPT-6.2 Sol",
@@ -367,11 +404,6 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
       value: "openai/gpt-6.1-sol-pro",
       name: "GPT-6.1 Sol Pro",
       description: "Advanced reasoning and vision via OpenRouter, 1M context",
-    },
-    {
-      value: "anthropic/claude-sonnet-5.5",
-      name: "Claude Sonnet 5.5",
-      description: "Balanced reasoning and vision via OpenRouter, 1M context",
     },
     {
       value: "anthropic/claude-haiku-5.5",
@@ -590,16 +622,24 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
       description: "Reasoning and vision, 262K context",
     },
   ],
-  moonshot: [
+  deepseek: [
     {
-      value: "kimi-for-coding",
-      name: "Kimi for Coding",
-      description: "Coding plan, reasoning, 1M context",
+      value: "deepseek-flash",
+      name: "DeepSeek V4.1 Flash",
+      description: "Reasoning, vision, 1M context",
     },
+    { value: "deepseek-v4-pro", name: "DeepSeek V4 Pro", description: "Reasoning, 1M context" },
+  ],
+  moonshot: [
     {
       value: "k3.1-pro",
       name: "Kimi K3.1 Pro",
       description: "Agentic reasoning and vision, 1M context",
+    },
+    {
+      value: "kimi-for-coding",
+      name: "Kimi for Coding",
+      description: "Coding plan, reasoning, 1M context",
     },
     {
       value: "k3.1-pro-highspeed",
@@ -622,17 +662,34 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
       description: "Faster Kimi coding model, reasoning, vision, 256K context",
     },
   ],
+  moonshotai: [
+    { value: "kimi-k3.1-pro", name: "Kimi K3.1 Pro", description: "Reasoning, vision, 1M context" },
+    {
+      value: "kimi-k3.1-pro-highspeed",
+      name: "Kimi K3.1 Pro Highspeed",
+      description: "Reasoning, vision, 1M context",
+    },
+    { value: "kimi-k3", name: "Kimi K3", description: "Reasoning, vision, 1M context" },
+    {
+      value: "kimi-k2.7-code",
+      name: "Kimi K2.7 Code",
+      description: "Reasoning, vision, 262K context",
+    },
+    {
+      value: "kimi-k2.7-code-highspeed",
+      name: "Kimi K2.7 Code HighSpeed",
+      description: "Reasoning, vision, 262K context",
+    },
+    { value: "kimi-k2.6", name: "Kimi K2.6", description: "Reasoning, vision, 262K context" },
+  ],
   mistral: [
     {
       value: "mistral-large-4",
       name: "Mistral Large 4 (Preview)",
       description: "Agentic reasoning and vision, 1M context",
     },
-    {
-      value: "mistral-large-4-0-8",
-      name: "Mistral Large 4.0.8",
-      description: "Agentic reasoning and vision, 1M context",
-    },
+    { value: "zai-glm-5-4", name: "GLM-5.4", description: "Reasoning, vision, 1M context" },
+    { value: "zai-glm-5-3", name: "GLM-5.3", description: "Reasoning, 1M context" },
     {
       value: "deepseek-v4-1-flash-1017",
       name: "DeepSeek V4.1 Flash 1017",
@@ -642,11 +699,6 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
       value: "zai-glm-5-3-flash",
       name: "GLM-5.3 Flash",
       description: "Fast reasoning and vision, 1M context",
-    },
-    {
-      value: "mistral-medium-latest",
-      name: "Mistral Medium (Latest)",
-      description: "Agentic coding and multimodal reasoning, 262K context",
     },
     {
       value: "mistral-small-2603",
@@ -661,7 +713,7 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
     {
       value: "mistral-large-latest",
       name: "Mistral Large",
-      description: "General-purpose multimodal model, 262K context",
+      description: "General-purpose multimodal model, 1M context",
     },
   ],
   cerebras: [
@@ -673,6 +725,7 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
     },
   ],
   zai: [
+    { value: "glm-5.4", name: "GLM-5.4", description: "Reasoning, vision, 1M context" },
     { value: "glm-5.3", name: "GLM-5.3", description: "Agentic coding and reasoning, 1M context" },
     {
       value: "glm-5.3-flash",
@@ -699,6 +752,7 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
       name: "MiniMax M3.1 Flash",
       description: "Fast agentic coding, reasoning, vision, 1M context",
     },
+    { value: "MiniMax-M4", name: "MiniMax-M4", description: "Reasoning, vision, 1M context" },
     {
       value: "MiniMax-M3",
       name: "MiniMax M3",
@@ -716,6 +770,16 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
       value: "deepseek-ai/DeepSeek-V4.1-Flash",
       name: "DeepSeek V4.1 Flash",
       description: "Fast reasoning and vision, 1M context",
+    },
+    {
+      value: "moonshotai/Kimi-K3.1-Pro",
+      name: "Kimi K3.1 Pro",
+      description: "Reasoning, vision, 1M context",
+    },
+    {
+      value: "Qwen/Qwen4-35B-A3B",
+      name: "Qwen4 35B-A3B",
+      description: "Reasoning, vision, 1M context",
     },
     {
       value: "MiniMaxAI/MiniMax-M3.1-Flash",
@@ -736,7 +800,7 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
     {
       value: "Qwen/Qwen3.8-27B",
       name: "Qwen3.8 27B",
-      description: "Efficient reasoning and vision, 262K context",
+      description: "Efficient reasoning and vision, 1M context",
     },
     {
       value: "deepseek-ai/DeepSeek-V4-Flash",
@@ -746,7 +810,7 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
     {
       value: "MiniMaxAI/MiniMax-M3",
       name: "MiniMax M3",
-      description: "Agentic multimodal model, 512K effective context",
+      description: "Agentic multimodal model, 1M context",
     },
     {
       value: "Qwen/Qwen3.6-35B-A3B",
@@ -771,7 +835,7 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
     {
       value: "zai-org/GLM-5.2",
       name: "GLM-5.2",
-      description: "Long-horizon reasoning, 262K effective context",
+      description: "Long-horizon reasoning, 1M context",
     },
     {
       value: "openai/gpt-oss-120b",
@@ -793,7 +857,6 @@ const MODEL_OPTIONS: Record<string, CatalogModelOption[]> = {
       name: "Kimi K2.6",
       description: "Reasoning and vision, 262K context",
     },
-    { value: "zai-org/GLM-5.1", name: "GLM-5.1", description: "Reasoning, 202K context" },
     {
       value: "MiniMaxAI/MiniMax-M2.7",
       name: "MiniMax M2.7",

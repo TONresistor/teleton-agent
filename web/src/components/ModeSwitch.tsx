@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { DashboardDialog } from './DashboardDialog';
 
 interface ModeData {
   mode: 'user' | 'bot';
@@ -7,7 +8,7 @@ interface ModeData {
   canSwitchToUser: boolean;
 }
 
-export function ModeSwitch() {
+export function ModeSwitch({ dashboard = false }: { dashboard?: boolean }) {
   const [data, setData] = useState<ModeData | null>(null);
   const [switching, setSwitching] = useState(false);
   const [showModal, setShowModal] = useState<'bot' | 'user' | null>(null);
@@ -126,7 +127,50 @@ export function ModeSwitch() {
     doSwitch('user', { userCredentials: { apiId: id, apiHash, phone } });
   };
 
-  if (!data) return null;
+  if (!data) return dashboard ? <span>—</span> : null;
+
+  if (dashboard) {
+    const needsBot = showModal === 'bot' && !data.canSwitchToBot;
+    const needsUser = showModal === 'user' && !data.canSwitchToUser;
+    const submit = () => {
+      if (!showModal) return;
+      if (needsUser) {
+        if (!Number(apiId) || !apiHash.trim() || !phone.trim()) {
+          setError('Enter your API ID, API hash and phone number.');
+          return;
+        }
+        return handleUserSubmit();
+      }
+      if (needsBot && !botToken.trim()) return setError('Enter a bot token.');
+      // The authenticated mode endpoint validates a supplied token before switching.
+      void doSwitch(showModal, needsBot ? { botToken: botToken.trim() } : undefined);
+    };
+    return (
+      <div className="dash-seg" role="group" aria-label="Telegram mode">
+        {(['user', 'bot'] as const).map(mode => (
+          <button key={mode} aria-pressed={data.mode === mode} disabled={switching}
+            onClick={() => { if (mode !== data.mode) setShowModal(mode); }}>
+            {mode === 'user' ? 'User' : 'Bot'}
+          </button>
+        ))}
+        {showModal && (
+          <DashboardDialog title={`Switch to ${showModal === 'bot' ? 'Bot' : 'User'} mode?`}
+            onClose={closeModal} onConfirm={submit} busy={switching} confirmLabel="Switch mode">
+            <p>Changing Telegram mode restarts the agent and interrupts current sessions.</p>
+            {needsBot && <input aria-label="Bot token" placeholder="Bot token" type="password"
+              value={botToken} onChange={e => setBotToken(e.target.value)} />}
+            {needsUser && <>
+              <input aria-label="API ID" placeholder="API ID" inputMode="numeric" value={apiId}
+                onChange={e => setApiId(e.target.value.replace(/\D/g, ''))} />
+              <input aria-label="API hash" placeholder="API hash" type="password" value={apiHash} onChange={e => setApiHash(e.target.value)} />
+              <input aria-label="Phone number" placeholder="Phone number" type="tel" value={phone} onChange={e => setPhone(e.target.value)} />
+            </>}
+            {error && <p role="alert" className="dash-issue">{error}</p>}
+          </DashboardDialog>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div style={{ padding: '0 4px', marginBottom: '8px' }}>

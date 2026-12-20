@@ -24,7 +24,7 @@ export async function finalizeAgentResponse(
   hookRunner?: HookRunner
 ): Promise<AgentResponse> {
   const { chatId, effectiveIsGroup, processStartTime } = turn;
-  const { session, totalToolCalls, accumulatedTexts, accumulatedUsage, wasStreamed } = loop;
+  const { session, totalToolCalls, accumulatedUsage, wasStreamed } = loop;
 
   // Post-loop compaction is deferred to the pre-loop check at the start of the
   // next processMessage(), avoiding AI summarization latency during delivery.
@@ -59,17 +59,20 @@ export async function finalizeAgentResponse(
     accumulateTokenUsage(u);
   }
 
-  let content = loop.forcedContent ?? (accumulatedTexts.join("\n").trim() || finalResponse.text);
+  // Text accompanying a tool call describes work in progress, not its outcome.
+  let content = loop.forcedContent ?? finalResponse.text.trim();
+  let stopReason: AgentResponse["stopReason"] = loop.stopReason;
   const sentToCurrentChat = totalToolCalls.some((call) => sentSuccessfullyToChat(call, chatId));
 
-  if (!content.trim() && totalToolCalls.length > 0 && !sentToCurrentChat) {
+  if (!content && !sentToCurrentChat) stopReason = "empty_response";
+  if (!content && totalToolCalls.length > 0 && !sentToCurrentChat) {
     log.warn("Empty response after tool calls - generating fallback");
     content = "I couldn't generate a final response. Please check the outcome before trying again.";
   } else if (!content && sentToCurrentChat) {
     log.info("Response sent via Telegram tool - no additional text needed");
     content = "";
-  } else if (!content && accumulatedUsage.input === 0 && accumulatedUsage.output === 0) {
-    log.warn("Empty response with zero tokens - possible API issue");
+  } else if (!content) {
+    log.warn("Empty model response");
     content = "I couldn't process your request. Please try again.";
   }
 
@@ -87,6 +90,7 @@ export async function finalizeAgentResponse(
     };
     await hookRunner.runModifyingHook("response:before", responseBeforeEvent);
     if (responseBeforeEvent.block) {
+      if (!loop.forcedContent) stopReason = "response_blocked";
       log.info(`🚫 Response blocked by hook: ${responseBeforeEvent.blockReason || "no reason"}`);
       content = responseBeforeEvent.blockReason.startsWith("Hook enforcement failed")
         ? "Response withheld because an enforcement hook failed. Check the agent logs."
@@ -128,5 +132,11 @@ export async function finalizeAgentResponse(
     }
   }
 
-  return { content, toolCalls: totalToolCalls, streamed: wasStreamed };
+  const status =
+    stopReason === "completed" || stopReason === "completed_with_fallback"
+      ? "completed"
+      : stopReason.endsWith("_budget")
+        ? "budget_exhausted"
+        : "error";
+  return { content, status, stopReason, toolCalls: totalToolCalls, streamed: wasStreamed };
 }

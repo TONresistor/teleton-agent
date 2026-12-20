@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   verified: vi.fn(() => true),
   revoke: vi.fn(),
   keepKeys: vi.fn(),
+  readStored: vi.fn(),
 }));
 vi.mock("../../workspace/paths.js", () => ({ TELETON_ROOT: mocks.root }));
 vi.mock("../../ton/wallet-service.js", () => ({
@@ -21,6 +22,8 @@ vi.mock("../../ton/wallet-service.js", () => ({
   loadWallet: () => mocks.primary,
   setTelegramWalletSigningKeys: mocks.keepKeys,
   setTelegramWalletUnlocker: vi.fn(),
+  hasTelegramWalletSigningKeys: () => false,
+  readStoredTelegramWalletKeys: mocks.readStored,
   saveWallet: (value: any) => {
     mocks.save(value);
     mocks.primary = value;
@@ -28,6 +31,7 @@ vi.mock("../../ton/wallet-service.js", () => ({
 }));
 vi.mock("telegram/Password.js", () => ({ computeCheck: mocks.srp }));
 import { TelegramWalletBootstrap } from "../wallet-bootstrap.js";
+import { captureWalletSetupPassword, stageWalletSetupPassword } from "../wallet-setup-auth.js";
 import { deriveTelegramWalletKeys, NativeTelegramWallet } from "../wallet-protocol.js";
 const phrase = "notice tortoise soup strong gun divide offer process salon siren general carry";
 const seeds = deriveTelegramWalletKeys(Buffer.from(phrase));
@@ -45,7 +49,7 @@ const send = vi.fn(),
   notify = vi.fn();
 let controller: TelegramWalletBootstrap;
 const client = {
-  session: { dcId: 2 },
+  session: { dcId: 2, authKey: { getKey: () => Buffer.alloc(256, 6) } },
   getSender: vi.fn(async () => ({ send })),
   invoke,
   sendMessage: notify,
@@ -59,10 +63,16 @@ beforeEach(() => {
     address: wallet.address.toString({ bounceable: false }),
     publicKey: pair.publicKey.toString("hex"),
     walletId: wallet.walletId,
-    mnemonic: phrase.split(" "),
+    mnemonic: [],
+    telegramVault: true,
     createdAt: "now",
     telegramAssociation: "pending",
   };
+  mocks.readStored.mockImplementation(() => ({
+    ...deriveTelegramWalletKeys(Buffer.from(phrase)),
+    walletId: wallet.walletId,
+    anchorPublicKey: pair.publicKey.toString("hex"),
+  }));
   state = new Api.WalletStateEmpty({});
   invoke.mockImplementation(async (request) => {
     if (request instanceof Api.wallet.GetState) return state;
@@ -131,6 +141,7 @@ describe("new-onboarding TgWallet association", () => {
     expect(mocks.primary.telegramAssociation).toBe("linked");
     expect(mocks.primary.keySource).toBe("telegram-wallet");
     expect(mocks.primary.mnemonic).toEqual([]);
+    expect(mocks.primary.telegramVault).toBe(true);
     expect(existsSync(join(mocks.root, "telegram-wallet.json"))).toBe(false);
     expect(mocks.keepKeys).toHaveBeenCalledOnce();
     expect(JSON.stringify(notify.mock.calls)).not.toContain(phrase);
@@ -144,6 +155,26 @@ describe("new-onboarding TgWallet association", () => {
     await controller.start();
     expect(send).not.toHaveBeenCalled();
     expect(controller.status).toBe("ready");
+  });
+  it("uses the Web setup password if Telegram requires 2FA to associate the wallet", async () => {
+    const grant = captureWalletSetupPassword(client, "setup-password");
+    if (!grant) throw new Error("Missing simulated setup session");
+    stageWalletSetupPassword(grant, mocks.primary);
+    send.mockRejectedValueOnce({ errorMessage: "PASSWORD_MISSING" });
+    await controller.start();
+    expect(controller.status).toBe("ready");
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(mocks.srp).toHaveBeenCalledOnce();
+    expect(mocks.srp.mock.calls[0][1]).toBe("setup-password");
+    expect(notify).not.toHaveBeenCalled();
+  });
+  it("never submits an association when the local recovery phrase cannot be read", async () => {
+    mocks.readStored.mockImplementationOnce(() => {
+      throw new Error("WALLET_VAULT_KEY_UNAVAILABLE");
+    });
+    await controller.start();
+    expect(send).not.toHaveBeenCalled();
+    expect(controller.status).toBe("blocked");
   });
   it("never replaces a different existing Telegram wallet", async () => {
     state = new Api.WalletState({

@@ -96,7 +96,7 @@ export interface AuthCodeResult {
 
 export interface AuthVerifyResult {
   status: "authenticated" | "2fa_required";
-  user?: { id: number; firstName: string; username: string };
+  user?: { id: number; firstName: string; username: string; phone?: string };
   passwordHint?: string;
 }
 
@@ -125,6 +125,7 @@ export interface SetupConfig {
   tonapi_key?: string;
   toncenter_api_key?: string;
   tavily_api_key?: string;
+  capabilities: { exec: { mode: "off" | "yolo" } };
   webui?: { enabled: boolean };
 }
 

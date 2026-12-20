@@ -136,7 +136,7 @@ describe("provider model catalog", () => {
       if (provider.id === "local") continue;
 
       const modelIds = getModelsForProvider(provider.id).map((model) => model.value);
-      expect(modelIds, `${provider.id} catalog`).toContain(provider.defaultModel);
+      expect(modelIds[0], `${provider.id} first model`).toBe(provider.defaultModel);
       expect(modelIds, `${provider.id} catalog`).toContain(provider.utilityModel);
 
       if (PROVIDERS_WITHOUT_PI_REGISTRY_MODELS.has(provider.id)) continue;
@@ -163,15 +163,17 @@ describe("provider model catalog", () => {
     ["openrouter", "openai/gpt-6.1-terra"],
     ["openrouter", "openai/gpt-6.1-terra-pro"],
     ["openrouter", "moonshotai/kimi-k3.1-pro"],
-    ["mistral", "mistral-large-4-0-8"],
+    ["mistral", "zai-glm-5-4"],
+    ["mistral", "zai-glm-5-3"],
     ["mistral", "deepseek-v4-1-flash-1017"],
     ["mistral", "zai-glm-5-3-flash"],
     ["huggingface", "MiniMaxAI/MiniMax-M3.1-Flash"],
     ["anthropic", "claude-sonnet-5-5"],
     ["anthropic", "claude-haiku-5-5"],
-    ["google", "gemini-4-argon"],
+    ["google", "gemini-4-carbon"],
+    ["google", "gemini-4-neon"],
     ["google", "gemini-3.8-flash"],
-    ["google", "gemini-3.7-flash"],
+    ["google", "gemini-4-hydrogen"],
     ["zai", "glm-5.3"],
     ["zai", "glm-5.3-flash"],
     ["zai", "glm-5.3-highspeed"],
@@ -189,7 +191,22 @@ describe("provider model catalog", () => {
     ["openrouter", "openai/gpt-6.1-sol-pro"],
     ["openrouter", "anthropic/claude-sonnet-5.5"],
     ["openrouter", "anthropic/claude-haiku-5.5"],
-    ["openrouter", "google/gemini-4-argon"],
+    ["openai", "gpt-6.3-astra"],
+    ["zai", "glm-5.4"],
+    ["minimax", "MiniMax-M4"],
+    ["huggingface", "moonshotai/Kimi-K3.1-Pro"],
+    ["huggingface", "Qwen/Qwen4-35B-A3B"],
+    ["openrouter", "openai/gpt-6.3-astra"],
+    ["openrouter", "openai/gpt-6.2-astra-pro"],
+    ["openrouter", "openai/gpt-6.2-sol-pro"],
+    ["openrouter", "google/gemini-4-carbon"],
+    ["openrouter", "google/gemini-4-neon"],
+    ["openrouter", "google/gemini-4-hydrogen"],
+    ["openrouter", "z-ai/glm-5.4"],
+    ["openrouter", "minimax/minimax-m4"],
+    ["openrouter", "x-ai/grok-4.6"],
+    ["openrouter", "qwen/qwen4-max"],
+    ["openrouter", "qwen/qwen4-35b-a3b"],
     ["openrouter", "minimax/minimax-m3.1-flash"],
   ])("offers and resolves %s/%s with its model capabilities", (provider, modelId) => {
     expect(getModelsForProvider(provider).map((option) => option.value)).toContain(modelId);
@@ -211,18 +228,35 @@ describe("provider model catalog", () => {
     expect(model.contextWindow).toBe(1_048_576);
     expect(model.maxTokens).toBe(524_288);
     expect(model.input).toContain("image");
-    expect(model.cost).toEqual({ input: 0.15, output: 0.6, cacheRead: 0.015, cacheWrite: 0 });
+    expect(model.cost).toEqual({ input: 0.075, output: 0.3, cacheRead: 0.0075, cacheWrite: 0 });
     expect(model.thinkingLevelMap?.off).toBeNull();
     expect(model.compat).toMatchObject({ thinkingFormat: "openrouter", supportsStrictMode: true });
   });
 
-  it("uses Mistral's documented rolling alias instead of the unofficial dotted ID", () => {
-    const mistral = getSupportedProviders().find((provider) => provider.id === "mistral");
-    const modelIds = getModelsForProvider("mistral").map((model) => model.value);
+  it.each([
+    ["openai", "gpt-4o"],
+    ["openai", "gpt-4.1"],
+    ["openai", "gpt-4.1-mini"],
+    ["openai", "gpt-5.4-nano"],
+    ["anthropic", "claude-opus-4-5-20251101"],
+    ["google", "gemini-4-argon"],
+    ["google", "gemini-3.7-flash"],
+    ["google", "gemini-3.5-flash"],
+    ["mistral", "mistral-medium-latest"],
+    ["mistral", "mistral-large-4-0-8"],
+    ["huggingface", "zai-org/GLM-5.1"],
+  ] as const)("hides %s/%s but still resolves explicit configurations", (provider, id) => {
+    expect(getModelsForProvider(provider).map((model) => model.value)).not.toContain(id);
+    expect(getProviderModel(provider, id).id).toBe(id);
+  });
 
-    expect(mistral?.defaultModel).toBe("mistral-medium-latest");
-    expect(modelIds).toContain("mistral-medium-latest");
-    expect(modelIds).not.toContain("mistral-medium-3.5");
+  it.each([
+    ["deepseek", "deepseek-flash", "https://api.deepseek.com"],
+    ["moonshot", "k3.1-pro", "https://api.kimi.com/coding/v1"],
+    ["moonshotai", "kimi-k3.1-pro", "https://api.moonshot.ai/v1"],
+  ] as const)("routes %s to its own API", (provider, id, baseUrl) => {
+    expect(getModelsForProvider(provider)[0].value).toBe(id);
+    expect(getProviderModel(provider, id).baseUrl).toBe(baseUrl);
   });
 
   it.each(LEGACY_MODEL_CASES)("maps %s/%s to %s", (provider, legacyId, replacementId) => {

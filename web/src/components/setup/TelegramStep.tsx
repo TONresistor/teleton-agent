@@ -58,42 +58,18 @@ export function TelegramStep({ data, onChange }: StepProps) {
       {/* Auth mode toggle */}
       <div className="form-group">
         <label>Login method</label>
-        <div style={{
-          display: 'flex',
-          gap: '4px',
-          background: 'var(--bg-glass)',
-          borderRadius: '8px',
-          padding: '4px',
-        }}>
+        <div className="pill-bar" role="group" aria-label="Login method">
           <button
             type="button"
+            aria-pressed={data.authMode === 'qr'}
             onClick={() => onChange({ ...data, authMode: 'qr', phone: '' })}
-            style={{
-              flex: 1,
-              padding: '8px 16px',
-              border: 'none',
-              cursor: 'pointer',
-              background: data.authMode === 'qr' ? 'var(--accent)' : 'transparent',
-              color: data.authMode === 'qr' ? 'var(--text-on-accent)' : 'var(--text-secondary)',
-              fontWeight: data.authMode === 'qr' ? 600 : 400,
-              transition: 'all 0.2s',
-            }}
           >
             QR Code
           </button>
           <button
             type="button"
+            aria-pressed={data.authMode === 'phone'}
             onClick={() => onChange({ ...data, authMode: 'phone' })}
-            style={{
-              flex: 1,
-              padding: '8px 16px',
-              border: 'none',
-              cursor: 'pointer',
-              background: data.authMode === 'phone' ? 'var(--accent)' : 'transparent',
-              color: data.authMode === 'phone' ? 'var(--text-on-accent)' : 'var(--text-secondary)',
-              fontWeight: data.authMode === 'phone' ? 600 : 400,
-              transition: 'all 0.2s',
-            }}
           >
             Phone Number
           </button>

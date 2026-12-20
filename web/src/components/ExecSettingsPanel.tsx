@@ -1,5 +1,5 @@
-import { Select } from './Select';
-import { InfoTip } from './InfoTip';
+import { useState } from 'react';
+import { DashboardDialog, DashboardPicker } from './DashboardDialog';
 
 interface ExecSettingsPanelProps {
   getLocal: (key: string) => string;
@@ -7,33 +7,38 @@ interface ExecSettingsPanelProps {
 }
 
 export function ExecSettingsPanel({ getLocal, saveConfig }: ExecSettingsPanelProps) {
-  const isYolo = getLocal('capabilities.exec.mode') === 'yolo';
+  const [dialog, setDialog] = useState<'info' | 'confirm' | null>(null);
+  const enabled = getLocal('capabilities.exec.mode') === 'yolo';
+  const action = enabled ? 'Disable' : 'Enable';
+  const apply = () => {
+    setDialog(null);
+    void saveConfig('capabilities.exec.mode', enabled ? 'off' : 'yolo');
+  };
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-        <span className="section-title" style={{ marginBottom: 0 }}>Coding Agent</span>
-        <label style={{ fontSize: '13px', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 4 }} htmlFor="exec-yolo">
-          YOLO
-          <InfoTip text="Full system access - exec_run, exec_install, exec_service, exec_status. Requires restart." />
-        </label>
-        <label className="toggle">
-          <input
-            id="exec-yolo"
-            type="checkbox"
-            checked={isYolo}
-            onChange={(e) => saveConfig('capabilities.exec.mode', e.target.checked ? 'yolo' : 'off')}
-          />
-          <span className="toggle-track" />
-          <span className="toggle-thumb" />
-        </label>
+    <>
+      <div className="dash-rule" />
+      <div className="dash-line dash-coding">
+        <h2>Coding agent</h2>
+        <button className="dash-info" onClick={() => setDialog('info')} aria-label="About Coding agent">i</button>
+        <DashboardPicker
+          title="Coding access"
+          value={getLocal('capabilities.exec.scope') || 'admin-only'}
+          options={['admin-only', 'allowlist', 'all']}
+          labels={['Admins only', 'Allow list', 'Everyone']}
+          onChange={v => saveConfig('capabilities.exec.scope', v)}
+        />
+        <button className="dash-switch" role="switch" aria-checked={enabled}
+          aria-label="Coding agent" onClick={() => setDialog('confirm')}><span /></button>
       </div>
-      <Select
-        value={getLocal('capabilities.exec.scope') || 'admin-only'}
-        options={['admin-only', 'allowlist', 'all']}
-        labels={['Admin Only', 'Allowlist', 'Everyone']}
-        onChange={(v) => saveConfig('capabilities.exec.scope', v)}
-      />
-    </div>
+      {dialog && (
+        <DashboardDialog title={dialog === 'info' ? 'Coding agent' : `${action} coding agent?`}
+          onClose={() => setDialog(null)} confirmLabel={action} onConfirm={dialog === 'confirm' ? apply : undefined}>
+          {dialog === 'info' ? 'Allows the agent to run commands on the host. Changes require a restart.'
+            : enabled ? 'The agent will lose command access after restart.'
+            : 'The agent will be able to run commands on the host after restart.'}
+        </DashboardDialog>
+      )}
+    </>
   );
 }

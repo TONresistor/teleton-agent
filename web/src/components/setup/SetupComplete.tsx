@@ -35,7 +35,7 @@ export function SetupComplete() {
         className="btn-lg"
         style={{ minWidth: '200px' }}
       >
-        {launching ? <><span className="spinner sm" /> Starting...</> : 'Start Agent'}
+        {launching ? <><span className="spinner sm" /> Starting...</> : launchError ? 'Try again' : 'Start Agent'}
       </button>
 
       {launching && (
@@ -44,17 +44,7 @@ export function SetupComplete() {
         </p>
       )}
 
-      {launchError && (
-        <div style={{ marginTop: '20px' }}>
-          <div className="alert error">{launchError}</div>
-          <p style={{ color: 'var(--text-secondary)', marginTop: '8px' }}>
-            Start manually:
-          </p>
-          <code className="code-block" style={{ marginTop: '8px' }}>
-            teleton start
-          </code>
-        </div>
-      )}
+      {launchError && <div role="alert" className="alert error" style={{ marginTop: '20px' }}>{launchError}</div>}
     </div>
   );
 }

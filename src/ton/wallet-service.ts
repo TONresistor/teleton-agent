@@ -8,6 +8,7 @@ import { fetchWithTimeout } from "../utils/fetch.js";
 import { TELETON_ROOT } from "../workspace/paths.js";
 import { tonapiFetch, COINGECKO_API_URL } from "../constants/api-endpoints.js";
 import { createLogger } from "../utils/logger.js";
+import { readWalletVault, writeWalletVault, type WalletVaultSecret } from "./wallet-vault.js";
 
 import { Address } from "@ton/core";
 import {
@@ -36,6 +37,7 @@ export interface WalletData {
   walletId?: number;
   keySource?: "telegram-wallet";
   telegramAssociation?: "pending" | "linked";
+  telegramVault?: true;
   anchorSeed?: string;
   signingSeed?: string;
   address: string;
@@ -95,7 +97,7 @@ function deriveNativeWalletData(mnemonic: string[]): WalletData {
 /**
  * Save wallet to ~/.teleton/wallet.json
  */
-export function saveWallet(wallet: WalletData): void {
+export function saveWallet(wallet: WalletData, recoveredPhrase?: Buffer): void {
   const dir = dirname(WALLET_FILE);
   if (!existsSync(dir)) {
     mkdirSync(dir, { recursive: true });
@@ -103,6 +105,14 @@ export function saveWallet(wallet: WalletData): void {
 
   if (existsSync(WALLET_FILE)) {
     const previous = JSON.parse(readFileSync(WALLET_FILE, "utf8"));
+    if (
+      previous.version === "tg" &&
+      hasPlaintextSecret(previous) &&
+      (wallet.address !== previous.address ||
+        wallet.publicKey !== previous.publicKey ||
+        (!recoveredPhrase && !hasPlaintextSecret(wallet)))
+    )
+      protectTelegramWallet(previous);
     const preserved = join(TELETON_ROOT, "wallet-highload-legacy.json");
     if (
       previous.version === "w5r1" &&
@@ -111,7 +121,8 @@ export function saveWallet(wallet: WalletData): void {
     )
       copyFileSync(WALLET_FILE, preserved, constants.COPYFILE_EXCL);
   }
-  writePrivateFileAtomic(WALLET_FILE, JSON.stringify(wallet, null, 2), 0o600);
+  const stored = wallet.version === "tg" ? protectTelegramWallet(wallet, recoveredPhrase) : wallet;
+  writePrivateFileAtomic(WALLET_FILE, JSON.stringify(stored, null, 2), 0o600);
 
   clearTelegramWalletVerification();
 
@@ -145,6 +156,7 @@ export function loadWallet(): WalletData | null {
     if (
       parsed.version === "tg" &&
       !parsed.keySource &&
+      !parsed.telegramVault &&
       !parsed.signingSeed &&
       ![12, 24].includes(parsed.mnemonic?.length)
     )
@@ -330,39 +342,99 @@ function getNativeWalletKeys(wallet: WalletData) {
     if (!keys) throw new Error("Telegram wallet signing is locked");
     return keys;
   }
-  if (wallet.anchorSeed && wallet.signingSeed)
-    return validateNativeSeeds(wallet, wallet.anchorSeed, wallet.signingSeed);
-  const phrase = Buffer.from(wallet.mnemonic.join(" "));
+  const keys = readStoredTelegramWalletKeys(wallet);
+  if (!keys) throw new Error("Telegram wallet signing is locked");
+  return keys;
+}
+
+function hasPlaintextSecret(wallet: WalletData): boolean {
+  return (
+    !!wallet.mnemonic?.length || wallet.anchorSeed !== undefined || wallet.signingSeed !== undefined
+  );
+}
+
+function protectTelegramWallet(wallet: WalletData, recoveredPhrase?: Buffer): WalletData {
+  const { mnemonic, anchorSeed, signingSeed, ...metadata } = wallet;
+  if (!recoveredPhrase && !hasPlaintextSecret(wallet)) return { ...metadata, mnemonic: [] };
+
+  let secret: WalletVaultSecret;
+  if (recoveredPhrase || mnemonic?.length) {
+    secret = {
+      kind: "phrase",
+      bytes: recoveredPhrase ? Buffer.from(recoveredPhrase) : Buffer.from(mnemonic.join(" ")),
+    };
+  } else {
+    if (
+      !anchorSeed ||
+      !signingSeed ||
+      !/^[0-9a-f]{64}$/i.test(anchorSeed) ||
+      !/^[0-9a-f]{64}$/i.test(signingSeed)
+    )
+      throw new Error("WALLET_VAULT_LEGACY_SECRET_INVALID");
+    secret = { kind: "seeds", bytes: Buffer.from(anchorSeed + signingSeed, "hex") };
+  }
   try {
-    return deriveTelegramWalletKeys(phrase);
+    const material = validateTelegramWalletSecret(wallet, secret);
+    material.anchorSeed.fill(0);
+    material.signingSeed.fill(0);
+    writeWalletVault(wallet, secret);
+    return {
+      ...metadata,
+      mnemonic: [],
+      telegramVault: true,
+      walletId: material.walletId,
+      anchorPublicKey: material.anchorPublicKey,
+    };
   } finally {
-    phrase.fill(0);
+    secret.bytes.fill(0);
   }
 }
-function validateNativeSeeds(wallet: WalletData, anchorHex: string, signingHex: string) {
-  if (
-    ![anchorHex, signingHex].every(
-      (seed) => typeof seed === "string" && /^[0-9a-f]{64}$/.test(seed)
-    )
-  )
-    throw new Error("Invalid native wallet seeds");
-  const anchorSeed = Buffer.from(anchorHex, "hex");
-  const signingSeed = Buffer.from(signingHex, "hex");
+
+function validateTelegramWalletSecret(wallet: WalletData, secret: WalletVaultSecret) {
+  const { anchorSeed, signingSeed } =
+    secret.kind === "phrase"
+      ? deriveTelegramWalletKeys(secret.bytes)
+      : {
+          anchorSeed: Buffer.from(secret.bytes.subarray(0, 32)),
+          signingSeed: Buffer.from(secret.bytes.subarray(32)),
+        };
   const anchor = keyPairFromSeed(anchorSeed);
+  const signing = keyPairFromSeed(signingSeed);
   try {
+    const anchorPublicKey = anchor.publicKey.toString("hex");
+    const address = Address.parse(wallet.address);
+    const contract = (wallet.walletId === undefined ? [0x7fff7f11, 0x7fff7ffd] : [wallet.walletId])
+      .map((id) => new NativeTelegramWallet(anchor.publicKey, id))
+      .find((candidate) => candidate.address.equals(address));
     if (
-      !new NativeTelegramWallet(anchor.publicKey, wallet.walletId).address.equals(
-        Address.parse(wallet.address)
-      )
+      !contract ||
+      signing.publicKey.toString("hex") !== wallet.publicKey.toLowerCase() ||
+      (wallet.anchorPublicKey && wallet.anchorPublicKey.toLowerCase() !== anchorPublicKey)
     )
-      throw new Error("Native wallet key source address mismatch");
-    return { anchorSeed, signingSeed };
+      throw new Error("WALLET_KEY_MISMATCH");
+    return { anchorSeed, signingSeed, anchorPublicKey, walletId: contract.walletId };
   } catch (error) {
     anchorSeed.fill(0);
     signingSeed.fill(0);
     throw error;
   } finally {
     anchor.secretKey.fill(0);
+    signing.secretKey.fill(0);
+  }
+}
+
+export function readStoredTelegramWalletKeys(wallet: WalletData) {
+  if (hasPlaintextSecret(wallet)) saveWallet(wallet);
+  const secret = readWalletVault(wallet);
+  if (!secret) {
+    if (wallet.telegramVault || hasPlaintextSecret(wallet))
+      throw new Error("WALLET_VAULT_RECORD_MISSING");
+    return undefined;
+  }
+  try {
+    return validateTelegramWalletSecret(wallet, secret);
+  } finally {
+    secret.bytes.fill(0);
   }
 }
 

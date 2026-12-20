@@ -41,9 +41,11 @@ function SetupMain() {
 export function SetupLayout() {
   return (
     <SetupProvider>
-      <Shell sidebar={<DisabledNav />} topRight={<ThemeToggle />}>
-        <SetupMain />
-      </Shell>
+      <div className="setup-shell">
+        <Shell sidebar={<DisabledNav />} topRight={<ThemeToggle />}>
+          <SetupMain />
+        </Shell>
+      </div>
     </SetupProvider>
   );
 }

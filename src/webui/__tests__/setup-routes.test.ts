@@ -25,6 +25,7 @@ vi.mock("../../workspace/manager.js", () => ({
 }));
 
 const mockAuthManager = {
+  getTelegramWallet: vi.fn(),
   sendCode: vi.fn(),
   verifyCode: vi.fn(),
   verifyPassword: vi.fn(),
@@ -52,6 +53,7 @@ vi.mock("../../providers/grok-build-credentials.js", () => ({
 
 vi.mock("../setup-auth.js", () => ({
   TelegramAuthManager: class {
+    getTelegramWallet = mockAuthManager.getTelegramWallet;
     sendCode = mockAuthManager.sendCode;
     verifyCode = mockAuthManager.verifyCode;
     verifyPassword = mockAuthManager.verifyPassword;
@@ -529,6 +531,46 @@ describe("Setup API Routes", () => {
     });
   });
 
+  describe("POST /wallet/telegram", () => {
+    it("uses only the authenticated account wallet's public details", async () => {
+      const wallet = { address: "existing", publicKey: "ab".repeat(32) };
+      mockAuthManager.getTelegramWallet.mockResolvedValueOnce(wallet);
+      const res = await post(app, "/wallet/telegram", { authSessionId: "session" });
+      expect(await res.json()).toEqual({
+        success: true,
+        data: { exists: true, address: "existing" },
+      });
+      expect(saveWallet).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ...wallet,
+          version: "tg",
+          telegramAssociation: "linked",
+          keySource: "telegram-wallet",
+          mnemonic: [],
+        })
+      );
+      expect(generateWallet).not.toHaveBeenCalled();
+    });
+
+    it("only offers creation for a confirmed empty account", async () => {
+      mockAuthManager.getTelegramWallet.mockResolvedValueOnce(null);
+      const res = await post(app, "/wallet/telegram", { authSessionId: "session" });
+      expect(await res.json()).toEqual({ success: true, data: { exists: false } });
+      mockAuthManager.getTelegramWallet.mockRejectedValueOnce(new Error("Unavailable"));
+      const failed = await post(app, "/wallet/telegram", { authSessionId: "session" });
+      expect(failed.status).toBe(400);
+      expect(saveWallet).not.toHaveBeenCalled();
+      expect(generateWallet).not.toHaveBeenCalled();
+    });
+
+    it("does not overwrite a wallet that appeared during login", async () => {
+      (walletExists as Mock).mockReturnValue(true);
+      mockAuthManager.getTelegramWallet.mockResolvedValueOnce({ address: "other" });
+      expect((await post(app, "/wallet/telegram", { authSessionId: "session" })).status).toBe(409);
+      expect(saveWallet).not.toHaveBeenCalled();
+    });
+  });
+
   // ── POST /wallet/generate ───────────────────────────────────────────────
 
   describe("POST /wallet/generate", () => {
@@ -938,6 +980,29 @@ describe("Setup API Routes", () => {
       expect(data.data.path).toBe("/tmp/teleton-test/config.yaml");
       expect(writeFileSync).toHaveBeenCalled();
       expect(ConfigSchema.parse).toHaveBeenCalled();
+    });
+
+    it("stores the selected coding mode while keeping admin-only scope", async () => {
+      const res = await post(app, "/config/save", {
+        ...validInput,
+        capabilities: { exec: { mode: "yolo" } },
+      });
+      expect(res.status).toBe(200);
+      expect(ConfigSchema.parse).toHaveBeenCalledWith(
+        expect.objectContaining({
+          capabilities: expect.objectContaining({
+            exec: expect.objectContaining({ mode: "yolo", scope: "admin-only" }),
+          }),
+        })
+      );
+    });
+
+    it("keeps the dashboard on the custom setup port", async () => {
+      const res = await post(createSetupRoutes({ webuiPort: 7780 }), "/config/save", validInput);
+      expect(res.status).toBe(200);
+      const yaml = (writeFileSync as Mock).mock.calls[0][1] as string;
+      expect(yaml).toContain("port: 7780");
+      expect(yaml).toContain("http://localhost:7780");
     });
 
     it("keeps Telegram send tools out of the generated default tool context", async () => {

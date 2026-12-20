@@ -213,6 +213,34 @@ describe("AgentRuntime characterization", () => {
     mocks.updateSession.mockReturnValue(mocks.session);
   });
 
+  it("keeps an in-flight turn on its original provider and switches the next one", async () => {
+    const current = config();
+    const runtime = new AgentRuntime(current, "", registry);
+    mocks.selectTools.mockImplementationOnce(async () => {
+      current.agent = {
+        ...current.agent,
+        provider: "openai",
+        model: "gpt-6.2-sol",
+        api_key: "new-test-key",
+      };
+      runtime.updateConfig(current);
+    });
+    const answer = () => iteration(assistantMessage([{ type: "text", text: "ok" }]), "ok");
+    mocks.runModelIteration.mockResolvedValueOnce(answer()).mockResolvedValueOnce(answer());
+    for (const userMessage of ["first", "second"]) {
+      await runtime.processMessage({ chatId: "chat-1", userMessage, toolContext });
+    }
+    expect(mocks.runModelIteration.mock.calls[0][0]).toMatchObject({
+      provider: "anthropic",
+      api_key: "test-key",
+    });
+    expect(mocks.runModelIteration.mock.calls[1][0]).toMatchObject({
+      provider: "openai",
+      model: "gpt-6.2-sol",
+      api_key: "new-test-key",
+    });
+  });
+
   it("returns and persists a simple model response", async () => {
     const message = assistantMessage([{ type: "text", text: "hello" }]);
     mocks.runModelIteration.mockResolvedValueOnce(iteration(message, "hello"));
@@ -223,7 +251,13 @@ describe("AgentRuntime characterization", () => {
       toolContext,
     });
 
-    expect(result).toEqual({ content: "hello", toolCalls: [], streamed: false });
+    expect(result).toEqual({
+      content: "hello",
+      status: "completed",
+      stopReason: "completed",
+      toolCalls: [],
+      streamed: false,
+    });
     expect(mocks.runModelIteration).toHaveBeenCalledOnce();
     expect(mocks.updateSession).toHaveBeenCalledWith(
       "chat-1",
@@ -236,13 +270,13 @@ describe("AgentRuntime characterization", () => {
 
   it("executes one tool batch before returning the final response", async () => {
     const toolCall = { type: "toolCall" as const, id: "call-1", name: "lookup", arguments: {} };
-    const first = assistantMessage([toolCall], "toolUse");
+    const first = assistantMessage([{ type: "text", text: "Checking..." }, toolCall], "toolUse");
     const final = assistantMessage([{ type: "text", text: "done" }]);
     mocks.selectTools.mockResolvedValue([
       { name: "lookup", description: "Lookup", parameters: Type.Object({}) },
     ]);
     mocks.runModelIteration
-      .mockResolvedValueOnce(iteration(first))
+      .mockResolvedValueOnce(iteration(first, "Checking..."))
       .mockResolvedValueOnce(iteration(final, "done"));
     mocks.executeToolBatch.mockResolvedValue({
       toolPlans: [{ block: toolCall, blocked: false, blockReason: "", params: {} }],
@@ -311,7 +345,11 @@ describe("AgentRuntime characterization", () => {
       toolContext,
     });
 
-    expect(result.content).toBe("fallback");
+    expect(result).toMatchObject({
+      content: "fallback",
+      status: "completed",
+      stopReason: "completed_with_fallback",
+    });
     expect(mocks.runModelIteration).toHaveBeenCalledTimes(2);
     expect(mocks.executeToolBatch).not.toHaveBeenCalled();
     expect(mocks.traceUpdateTarget).toHaveBeenCalledWith(
@@ -387,6 +425,10 @@ describe("AgentRuntime characterization", () => {
         userMessage: "send",
         toolContext,
       });
+      expect(result).toMatchObject({
+        status: "error",
+        stopReason: "context_overflow_after_action",
+      });
       expect(result.content).toContain("will not retry");
       expect(result.toolCalls).toHaveLength(1);
       expect(mocks.runModelIteration).toHaveBeenCalledTimes(2);
@@ -434,6 +476,7 @@ describe("AgentRuntime characterization", () => {
         userMessage: "send",
         toolContext,
       });
+      expect(result).toMatchObject({ status: "budget_exhausted", stopReason: "output_budget" });
       expect(result.content).toContain("partial answer");
       expect(result.content).toContain("truncated");
       expect(mocks.executeToolBatch).not.toHaveBeenCalled();

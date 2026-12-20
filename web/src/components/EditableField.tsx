@@ -82,7 +82,7 @@ export function EditableField({
       color: badge === 'Set' ? 'var(--accent)' : 'var(--red)',
       marginLeft: 6,
       fontWeight: 600,
-      borderRadius: 'var(--radius-pill)',
+      borderRadius: 'var(--radius-control)',
       letterSpacing: '0.3px',
     }}>
       {badge}

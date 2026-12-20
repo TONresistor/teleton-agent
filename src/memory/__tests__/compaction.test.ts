@@ -395,6 +395,8 @@ describe("summary adapter responses", () => {
     );
     const config = AgentConfigSchema.parse({
       provider: "anthropic",
+      // The measured 196K prefix leaves less than the 4096-token reserve in a 200K window.
+      model: "claude-haiku-4-5-20251001",
       api_key: "test-key",
       reasoning_effort: "none",
     });

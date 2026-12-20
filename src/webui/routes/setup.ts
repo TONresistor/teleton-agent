@@ -47,9 +47,15 @@ function maskKey(key: string): string {
 
 // ── Route factory ─────────────────────────────────────────────────────
 
-export function createSetupRoutes(options?: { keyHash?: string }): Hono {
+export function createSetupRoutes(options?: {
+  keyHash?: string;
+  webuiPort?: number;
+  authManager?: TelegramAuthManager;
+}): Hono {
   const app = new Hono();
-  const authManager = new TelegramAuthManager();
+  // The wizard saves the full config once Telegram returns the account phone.
+  const authManager = options?.authManager ?? new TelegramAuthManager(false);
+  const webuiPort = options?.webuiPort ?? 7777;
 
   // ── GET /status ───────────────────────────────────────────────────
   app.get("/status", async (c) => {
@@ -211,6 +217,41 @@ export function createSetupRoutes(options?: { keyHash?: string }): Hono {
         telegramAssociation: wallet?.telegramAssociation,
       },
     });
+  });
+
+  app.post("/wallet/telegram", async (c) => {
+    try {
+      const { authSessionId, previousAddress } = await c.req.json<{
+        authSessionId: string;
+        previousAddress?: string;
+      }>();
+      if (!authSessionId) return c.json({ success: false, error: "Missing authSessionId" }, 400);
+      const wallet = await authManager.getTelegramWallet(authSessionId);
+      const current = loadWallet();
+      if (
+        walletExists() &&
+        (!current || (current.address !== previousAddress && current.address !== wallet?.address))
+      ) {
+        return c.json(
+          { success: false, error: "Wallet changed. Review your wallet selection." },
+          409
+        );
+      }
+      if (!wallet) return c.json({ success: true, data: { exists: false } });
+      if (current?.address !== wallet.address || current.keySource !== "telegram-wallet") {
+        saveWallet({
+          ...wallet,
+          version: "tg",
+          keySource: "telegram-wallet",
+          telegramAssociation: "linked",
+          mnemonic: [],
+          createdAt: new Date().toISOString(),
+        });
+      }
+      return c.json({ success: true, data: { exists: true, address: wallet.address } });
+    } catch (error: unknown) {
+      return apiError(c, error, 400);
+    }
   });
 
   // ── POST /wallet/generate ─────────────────────────────────────────
@@ -463,9 +504,9 @@ export function createSetupRoutes(options?: { keyHash?: string }): Hono {
         embedding: { provider: "local" as const },
         webui: {
           enabled: input.webui?.enabled ?? false,
-          port: 7777,
+          port: webuiPort,
           host: "127.0.0.1",
-          cors_origins: ["http://localhost:5173", "http://localhost:7777"],
+          cors_origins: ["http://localhost:5173", `http://localhost:${webuiPort}`],
           log_requests: false,
         },
         logging: { level: "info" as const, pretty: true },

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Select } from './Select';
+import { DashboardPicker } from './DashboardDialog';
 import type { ModelOption } from '../lib/model-options';
 
 const CUSTOM = '__custom__';
@@ -9,9 +10,10 @@ interface ModelSelectProps {
   value: string;
   models: ModelOption[];
   onSave: (value: string) => Promise<void>;
+  dashboard?: boolean;
 }
 
-export function ModelSelect({ provider, value, models, onSave }: ModelSelectProps) {
+export function ModelSelect({ provider, value, models, onSave, dashboard }: ModelSelectProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
@@ -24,10 +26,12 @@ export function ModelSelect({ provider, value, models, onSave }: ModelSelectProp
   const allowCustom = provider === 'openrouter';
   const options = allowCustom ? [...models, { value: CUSTOM, name: 'Custom...' }] : models;
   const modelId = draft.trim();
+  const Picker = dashboard ? DashboardPicker : Select;
 
   return (
     <div>
-      <Select
+      <Picker
+        title="Model"
         value={editing && allowCustom ? CUSTOM : value}
         options={options.map((model) => model.value)}
         labels={options.map((model) => model.name)}

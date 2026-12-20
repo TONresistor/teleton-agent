@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-20
+
+- Switch AI providers from the redesigned dashboard without restarting the agent.
+- Use DeepSeek and Moonshot directly, with new models including GPT-6.3 Astra, Gemini 4 and GLM-5.4.
+- Sign in by QR code and open the dashboard directly from setup.
+- Reuse your Telegram wallet and keep signing keys encrypted across restarts.
+- Scheduled tasks now report interrupted runs as failures.
+
 ## [0.12.1] - 2026-12-15
 
 ### Added
@@ -784,7 +792,8 @@ Git history rewritten to fix commit attribution (email update from `tonresistor@
 - Professional distribution (npm, Docker, CI/CD)
 - Pre-commit hooks and linting infrastructure
 
-[Unreleased]: https://github.com/TONresistor/teleton-agent/compare/v0.11.5...HEAD
+[Unreleased]: https://github.com/TONresistor/teleton-agent/compare/v0.12.2...HEAD
+[0.12.2]: https://github.com/TONresistor/teleton-agent/compare/v0.12.1...v0.12.2
 [0.11.5]: https://github.com/TONresistor/teleton-agent/compare/v0.11.4...v0.11.5
 [0.11.4]: https://github.com/TONresistor/teleton-agent/compare/v0.11.3...v0.11.4
 [0.11.3]: https://github.com/TONresistor/teleton-agent/compare/v0.11.2...v0.11.3

@@ -16,6 +16,7 @@ import { createTasksRoutes } from "../webui/routes/tasks.js";
 const memory = vi.hoisted(() => ({ db: null as Database.Database | null }));
 vi.mock("../memory/index.js", () => ({ getDatabase: () => ({ getDb: () => memory.db }) }));
 
+const completed = { status: "completed", stopReason: "completed" } as const;
 const interval = { frequency: "interval", everySeconds: 60 } as const;
 const template = {
   description: "News digest",
@@ -108,7 +109,7 @@ describe("recurring task lifecycle", () => {
       getOwnUserId: () => 42n,
       sendMessage: vi.fn(async () => ({ id: 123 })),
     };
-    const processMessage = vi.fn(async () => ({ content: "child result" }));
+    const processMessage = vi.fn(async () => ({ content: "child result", ...completed }));
     const handler = new ScheduledTaskHandler(
       { getToolRegistry: () => ({}), processMessage } as never,
       bridge as never,
@@ -248,9 +249,10 @@ describe("recurring task lifecycle", () => {
       const sendMessage = vi.fn(async () => ({ id: 0 }));
       const processMessage = vi
         .fn()
-        .mockResolvedValueOnce({ content: "__SILENT__" })
+        .mockResolvedValueOnce({ content: "__SILENT__", ...completed })
         .mockResolvedValueOnce({
           content: "delivered",
+          ...completed,
           toolCalls: [
             {
               name: "telegram_send_message",
@@ -259,7 +261,7 @@ describe("recurring task lifecycle", () => {
             },
           ],
         })
-        .mockResolvedValueOnce({ content: "missing receipt" });
+        .mockResolvedValueOnce({ content: "missing receipt", ...completed });
       const handler = new ScheduledTaskHandler(
         {
           getToolRegistry: () => ({
@@ -306,7 +308,7 @@ describe("recurring task lifecycle", () => {
     const store = getRecurringTaskStore(db);
     const config = { telegram: { admin_ids: [42], group_policy: "open" } };
     const sendMessage = vi.fn(async () => ({ id: 1 }));
-    const processMessage = vi.fn(async () => ({ content: "Digest with links" }));
+    const processMessage = vi.fn(async () => ({ content: "Digest with links", ...completed }));
     const handler = new ScheduledTaskHandler(
       { getToolRegistry: () => ({}), processMessage } as never,
       { sendMessage } as never,
@@ -421,7 +423,7 @@ describe("recurring task lifecycle", () => {
       .mockResolvedValueOnce({ id: 11 })
       .mockResolvedValueOnce({ id: 12 })
       .mockResolvedValueOnce({ id: 0 });
-    const processMessage = vi.fn(async () => ({ content: "__SILENT__" }));
+    const processMessage = vi.fn(async () => ({ content: "__SILENT__", ...completed }));
     const handler = new ScheduledTaskHandler(
       { processMessage } as never,
       { sendMessage } as never,
@@ -536,7 +538,7 @@ describe("recurring task lifecycle", () => {
         getOwnUserId: () => 42n,
         sendMessage: vi.fn(async () => ({ id: 17 })),
       };
-      const processMessage = vi.fn(async () => ({ content: "retried" }));
+      const processMessage = vi.fn(async () => ({ content: "retried", ...completed }));
       new ScheduledTaskHandler(
         { getToolRegistry: () => ({}), processMessage } as never,
         bridge as never,
@@ -605,7 +607,7 @@ describe("recurring task lifecycle", () => {
     const handler = new ScheduledTaskHandler(
       {
         getToolRegistry: () => ({}),
-        processMessage: async () => ({ content: "__SILENT__" }),
+        processMessage: async () => ({ content: "__SILENT__", ...completed }),
       } as never,
       {} as never,
       { telegram: { admin_ids: [42], group_policy: "open" } } as never

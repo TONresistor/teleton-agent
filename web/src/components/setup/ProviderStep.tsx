@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { setup, SetupProvider, SetupModelOption } from '../../lib/api';
+import { SHOW_GOCOON } from '../ProviderControl';
 import { Select } from '../Select';
 import type { StepProps } from '../../pages/Setup';
 import { errMsg } from '../../lib/utils';
@@ -18,7 +19,7 @@ export function ProviderStep({ data, onChange }: StepProps) {
 
   useEffect(() => {
     setup.getProviders()
-      .then((p) => setProviders(p))
+      .then((items) => setProviders(items.filter(p => SHOW_GOCOON || p.id !== 'gocoon')))
       .catch((err) => setError(errMsg(err)))
       .finally(() => setLoading(false));
   }, []);
@@ -38,17 +39,15 @@ export function ProviderStep({ data, onChange }: StepProps) {
       .then((m) => {
         if (cancelled) return;
         setModels(m);
-        if (m.length > 0) {
-          onChange((current) => current.model ? current : { ...current, model: m[0].value });
-        }
       })
       .catch(() => { if (!cancelled) setModels([]); })
       .finally(() => { if (!cancelled) setLoadingModels(false); });
     return () => { cancelled = true; };
-  }, [data.provider, onChange]);
+  }, [data.provider]);
 
-  const handleSelect = (id: string) => {
-    onChange({ ...data, provider: id, apiKey: '', model: '', customModel: '' });
+  const handleSelect = ({ id, defaultModel }: SetupProvider) => {
+    if (id === data.provider) return;
+    onChange({ ...data, provider: id, apiKey: '', model: defaultModel, customModel: '' });
     setKeyValid(null);
     setKeyError('');
     if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -86,24 +85,22 @@ export function ProviderStep({ data, onChange }: StepProps) {
     <div className="step-content">
       <h2 className="step-title">Choose Your LLM Provider</h2>
       <p className="step-description">
-        This is the AI model that powers your agent's intelligence. Pick the one you have an API key for.
+        Choose the provider that will power your agent.
       </p>
 
       <div className="provider-grid">
         {providers.map((p) => (
-          <div
+          <button
+            type="button"
             key={p.id}
+            aria-pressed={data.provider === p.id}
             className={`provider-card${data.provider === p.id ? ' selected' : ''}`}
-            onClick={() => handleSelect(p.id)}
+            onClick={() => handleSelect(p)}
           >
-            <h3>{p.displayName}</h3>
-            <div className="provider-meta">{p.defaultModel}</div>
-            {(p.toolLimit === null || p.id === 'zai') && (
-              <span className="badge always" style={{ marginTop: '6px' }}>
-                Recommended
-              </span>
-            )}
-          </div>
+            <img src={`/providers/${p.id}.svg`} alt="" width="28" height="28" />
+            <span className="provider-name">{p.displayName}</span>
+            <span className="provider-meta">{p.defaultModel}</span>
+          </button>
         ))}
       </div>
 

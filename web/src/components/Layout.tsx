@@ -1,10 +1,13 @@
-import { Link, matchPath, useLocation } from 'react-router';
+import { WalletIcon } from './WalletIcon';
+import { Link, matchPath, Outlet, useLocation } from 'react-router';
+import { SHOW_GOCOON } from './ProviderControl';
 import { Shell } from './Shell';
 import { AgentControl } from './AgentControl';
 import { ModeSwitch } from './ModeSwitch';
 import { ThemeToggle } from './ThemeToggle';
 import { logout } from '../lib/api';
-import { CSSProperties, ReactNode } from 'react';
+import { CSSProperties, ReactNode, useState } from 'react';
+import { DashboardDialog } from './DashboardDialog';
 
 // ── Inline SVG icons (Lucide-style, 18×18, strokeWidth 1.5) ──────────────────
 
@@ -57,15 +60,6 @@ function IconConversations() {
   return (
     <svg width="18" height="18" viewBox="0 0 22 22" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
       <path d="M11 0c3.094 0 5.89 1.158 7.89 3.025C20.817 4.821 22 7.273 22 9.978c0 5.511-4.926 9.978-11 9.978-.293 0-.578-.012-.863-.031h-.027a12.4 12.4 0 0 1-1.81-.273c-.163-.035-.347.136-.66.421-.374.343-.93.857-1.848 1.372-1.171.655-2.8.6-3.074.483-.261-.11-.058-.332.297-.718.246-.265.57-.612.86-1.06.714-1.092.417-2.39.097-2.627C1.473 15.696 0 13.12 0 9.978 0 4.467 4.926 0 11 0Zm-5 10.976a.999.999 0 1 0 0 1.995h7a.999.999 0 1 0 0-1.995H6Zm0-3.991a.999.999 0 1 0 0 1.995h10a.999.999 0 1 0 0-1.995H6Z"/>
-    </svg>
-  );
-}
-
-function IconWallet() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 22 18" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
-      <path d="M0 5.236C0 3.403 0 2.487.34 1.787A2.5 2.5 0 0 1 1.7.357C2.367 0 3.24 0 4.984 0h11.058c1.745 0 2.617 0 3.284.357a2.5 2.5 0 0 1 1.36 1.43c.26.536.32 1.2.336 2.304h-5.447c-1.451 0-2.177 0-2.75.25a3.1 3.1 0 0 0-1.686 1.77c-.237.602-.237 1.364-.237 2.889s0 2.287.237 2.889a3.1 3.1 0 0 0 1.686 1.771c.573.249 1.299.249 2.75.249h5.447c-.014 1.105-.075 1.768-.335 2.304a2.5 2.5 0 0 1-1.361 1.43C18.659 18 17.787 18 16.042 18H4.984c-1.745 0-2.617 0-3.284-.357a2.5 2.5 0 0 1-1.36-1.43C0 15.513 0 14.597 0 12.764V5.236Z"/>
-      <path fillRule="evenodd" clipRule="evenodd" d="M12.266 8.795c0-1.145 0-1.718.212-2.156a2 2 0 0 1 .85-.894c.417-.222.962-.222 2.053-.222h3.504c1.09 0 1.636 0 2.053.222.366.196.664.51.85.894.213.438.213 1.01.213 2.156v.41c0 1.145 0 1.718-.212 2.155a2 2 0 0 1-.851.894c-.417.223-.962.223-2.053.223h-3.504c-1.09 0-1.636 0-2.053-.223a2 2 0 0 1-.85-.894c-.213-.437-.213-1.01-.213-2.156v-.409Zm4.867.205a1.558 1.558 0 1 1-3.115 0 1.558 1.558 0 0 1 3.115 0Z"/>
     </svg>
   );
 }
@@ -140,7 +134,6 @@ const navLinkBase: CSSProperties = {
   alignItems: 'center',
   gap: '8px',
   padding: '4px 10px',
-  borderRadius: 'var(--radius-sm)',
   color: 'var(--text-secondary)',
   textDecoration: 'none',
   fontSize: '13px',
@@ -188,6 +181,8 @@ function NavIcon({ icon, iconColor }: { icon: ReactNode; iconColor?: string }) {
 
 // ── Navigation ────────────────────────────────────────────────────────────────
 
+const visibleRoute = (to: string) => SHOW_GOCOON || to !== '/gocoon';
+
 const navItems: Omit<NavItemProps, 'active'>[] = [
   { to: '/',          icon: <IconDashboard />, iconColor: '#249cf0', label: 'Dashboard' },
   { to: '/tools',     icon: <IconTools />,     iconColor: '#f77b42', label: 'Tools' },
@@ -195,7 +190,7 @@ const navItems: Omit<NavItemProps, 'active'>[] = [
   { to: '/soul',      icon: <IconSoul />,      iconColor: '#2ac49a', label: 'System Prompt' },
   { to: '/memory',    icon: <IconMemory />,    iconColor: '#ed5c9d', label: 'Memory' },
   { to: '/conversations', icon: <IconConversations />, iconColor: '#38b76c', label: 'Chats' },
-  { to: '/wallet',        icon: <IconWallet />,        iconColor: '#269bd9', label: 'Wallet' },
+  { to: '/wallet',        icon: <WalletIcon />,        iconColor: '#269bd9', label: 'Wallet' },
   { to: '/gocoon',        icon: <IconGocoon />,        iconColor: '#7662df', label: 'Gocoon' },
   { to: '/workspace', icon: <IconWorkspace />, iconColor: '#efb12b', label: 'Workspace' },
   { to: '/tasks',     icon: <IconTasks />,     iconColor: '#f18c36', label: 'Tasks' },
@@ -237,7 +232,7 @@ function DashboardNav() {
       `}</style>
 
       <nav style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-        {navItems.map(({ to, icon, iconColor, label }) => (
+        {navItems.filter(item => visibleRoute(item.to)).map(({ to, icon, iconColor, label }) => (
           <NavItem key={to} to={to} active={p === to} icon={icon} iconColor={iconColor} label={label} />
         ))}
       </nav>
@@ -261,6 +256,60 @@ function DashboardNav() {
   );
 }
 
+const dashboardGroups = [
+  ['/', '/conversations', '/tasks', '/wallet'],
+  ['/soul', '/memory', '/workspace', '/tools', '/plugins', '/mcp', '/hooks', '/gocoon'],
+  ['/logs', '/config'],
+];
+
+function DashboardSidebar() {
+  const [loggingOut, setLoggingOut] = useState(false);
+  return (
+    <aside className="dash-sidebar">
+      <img className="dash-logo" src="/logo_dark.png" alt="Teleton agent" />
+      <nav aria-label="Teleton">
+        {dashboardGroups.map(group => (
+          <div key={group[0]} className="dash-nav-group">
+            {group.filter(visibleRoute).map(to => {
+              const { icon, iconColor, label } = navItems.find(item => item.to === to)!;
+              return (
+                <Link key={to} to={to} className="dash-nav-item" aria-current={to === '/' ? 'page' : undefined}>
+                  <NavIcon icon={icon} iconColor={iconColor} />
+                  {label}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
+      </nav>
+      <div className="dash-foot">
+        <button className="dash-logout" onClick={() => setLoggingOut(true)}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="m16 17 5-5-5-5M21 12H9M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+          </svg>
+          Log out
+        </button>
+        <ThemeToggle compact />
+      </div>
+      {loggingOut && (
+        <DashboardDialog title="Log out of Teleton?" onClose={() => setLoggingOut(false)} confirmLabel="Log out"
+          onConfirm={async () => { await logout(); window.location.href = '/'; }}>
+          Logging out will not stop the agent.
+        </DashboardDialog>
+      )}
+    </aside>
+  );
+}
+
 export function Layout() {
+  const { pathname } = useLocation();
+  if (pathname === '/') {
+    return (
+      <div className="dashboard-shell">
+        <DashboardSidebar />
+        <main className="dash-main"><Outlet /></main>
+      </div>
+    );
+  }
   return <Shell sidebar={<DashboardNav />} topRight={<ThemeToggle />} />;
 }

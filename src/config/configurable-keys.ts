@@ -140,7 +140,7 @@ export const CONFIGURABLE_KEYS: Record<string, ConfigKeyMeta> = {
     label: "Provider",
     description: "LLM provider",
     sensitive: false,
-    hotReload: "restart",
+    hotReload: "instant",
     options: getSupportedProviders().map((p) => p.id),
     validate: enumValidator(getSupportedProviders().map((p) => p.id)),
     mask: identity,
@@ -484,7 +484,8 @@ export const CONFIGURABLE_KEYS: Record<string, ConfigKeyMeta> = {
     description: "Group IDs allowed for group access",
     sensitive: false,
     hotReload: "instant",
-    validate: positiveInteger,
+    validate: (v) =>
+      /^-?[1-9]\d*$/.test(v) && Number.isSafeInteger(Number(v)) ? undefined : "Invalid group ID",
     mask: identity,
     parse: (v) => Number(v),
   },
