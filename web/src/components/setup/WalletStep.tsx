@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { setup, WalletStatus } from '../../lib/api';
-import type { StepProps } from '../../pages/Setup';
+import { useSetup } from './SetupContext';
+import { WalletIcon } from '../WalletIcon';
 import { errMsg } from '../../lib/utils';
 import { Loading } from '../Loading';
 
@@ -19,185 +20,166 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-export function WalletStep({ data, onChange }: StepProps) {
-  const [walletStatus, setWalletStatus] = useState<WalletStatus | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [actionLoading, setActionLoading] = useState(false);
-  const [selectedWalletType, setWalletType] = useState<'tg' | 'w5r1'>(
-    data.walletAction === 'import' ? 'w5r1' : 'tg',
-  );
-  const supportsTelegramWallet = data.telegramMode === 'user';
-  const walletType = supportsTelegramWallet ? selectedWalletType : 'w5r1';
-  const [error, setError] = useState('');
-  const [mnemonicWords, setMnemonicWords] = useState<string[]>([]);
-  const importWords = data.mnemonic.trim().split(/\s+/);
-  const validImportLength = importWords.length === 24 ||
-    (walletType === 'tg' && importWords.length === 12);
+export function WalletStep() {
+  const { data, setData, prev, next, canAdvance, handleSave, loading, error } = useSetup();
+  const userMode = data.telegramMode === 'user';
+  const afterLogin = userMode && data.walletAction === 'create-telegram';
+  const [status, setStatus] = useState<WalletStatus | null>(afterLogin ? { exists: false } : null);
+  const [busy, setBusy] = useState(false);
+  const [walletError, setWalletError] = useState('');
+  const [phrase, setPhrase] = useState('');
+  const [words, setWords] = useState<string[]>([]);
+  const telegram = data.walletAction === 'telegram';
+  const importing = data.walletAction === 'import';
+  const keeping = data.walletAction === 'keep';
+  const backingUp = words.length > 0;
+  const count = phrase.trim().split(/\s+/).length;
+  const valid = count === 24;
 
   useEffect(() => {
+    if (afterLogin) return;
     let cancelled = false;
-    setup.getWalletStatus()
-      .then((s) => {
-        if (cancelled) return;
-        setWalletStatus(s);
-        if (s.exists && s.address) {
-          onChange((current) => ({ ...current, walletAddress: s.address ?? '', walletAction: 'keep' }));
-        }
-      })
-      .catch((err) => { if (!cancelled) setError(errMsg(err)); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+    setup.getWalletStatus().then((result) => {
+      if (cancelled) return;
+      setStatus(result);
+      setData((current) => ({
+        ...current,
+        walletAddress: result.address ?? '',
+        walletAction: result.exists && result.address ? 'keep' : userMode ? 'telegram' : 'generate',
+        mnemonicSaved: false,
+      }));
+    }).catch((err) => { if (!cancelled) setWalletError(errMsg(err)); });
     return () => { cancelled = true; };
-  }, [onChange]);
+  }, [setData, afterLogin, userMode]);
 
-  const handleAction = async () => {
-    setActionLoading(true);
-    setError('');
+  function select(action: 'keep' | 'generate' | 'import' | 'telegram') {
+    setWalletError('');
+    setPhrase('');
+    setData({ ...data, walletAction: action, mnemonicSaved: false,
+      walletAddress: action === 'keep' || action === 'telegram' ? status?.address ?? '' : '' });
+  }
+
+  function back() {
+    if (afterLogin) {
+      select('telegram');
+      prev();
+    } else if (importing && !backingUp) select('generate');
+    else if (status?.exists && !keeping && !backingUp) select('keep');
+    else prev();
+  }
+
+  async function createOrImport() {
+    if (busy || (importing && !valid)) return;
+    setBusy(true);
+    setWalletError('');
     try {
-      if (data.walletAction === 'import') {
-        if (!validImportLength) {
-          setError(walletType === 'tg' ? 'Use a native Telegram recovery phrase of 12 or 24 words.' : 'Mnemonic must be exactly 24 words.');
-          return;
-        }
-        const result = await setup.importWallet(data.mnemonic.trim(), walletType);
-        onChange({ ...data, walletAddress: result.address });
-        setMnemonicWords(importWords);
-      } else {
-        const result = await setup.generateWallet(walletType);
-        onChange({ ...data, walletAddress: result.address });
-        setMnemonicWords(result.mnemonic);
-      }
+      const result = importing
+        ? { ...await setup.importWallet(phrase.trim(), 'w5r1'), mnemonic: phrase.trim().split(/\s+/) }
+        : await setup.generateWallet(afterLogin ? 'tg' : 'w5r1');
+      setWords(result.mnemonic);
+      setPhrase('');
+      setData({ ...data, walletAddress: result.address, mnemonicSaved: false });
     } catch (err) {
-      setError(errMsg(err));
+      setWalletError(errMsg(err));
     } finally {
-      setActionLoading(false);
+      setBusy(false);
     }
-  };
+  }
 
-  if (loading) return <Loading text='Checking wallet...' />;
-
-  const showMnemonic = mnemonicWords.length > 0;
-  const actionNeeded = data.walletAction !== 'keep' && !showMnemonic;
+  if (!status && !walletError) return <Loading text="Checking wallet..." />;
 
   return (
     <div className="step-content">
-      <h2 className="step-title">TON Wallet</h2>
-      <p className="step-description">
-        Your agent needs a TON wallet to send and receive crypto. You can create a new one or import an existing wallet.
-      </p>
-
-      {error && <div className="alert error">{error}</div>}
-
-      {walletStatus?.exists && walletStatus.address && !showMnemonic && (
-        <div className="card">
-          <div className="helper-text" style={{ marginTop: 0, marginBottom: '4px' }}>Current wallet</div>
-          <div className="mono" style={{ wordBreak: 'break-all' }}>
-            {walletStatus.address}
-          </div>
-        </div>
-      )}
-
-      {!showMnemonic && (
-        <div className="form-group">
-          {(walletStatus?.exists ? ['keep', 'generate', 'import'] : ['generate', 'import']).map((action) => (
-            <label key={action} className="label-inline" style={{ marginBottom: '8px' }}>
-              <input
-                type="radio"
-                name="walletAction"
-                value={action}
-                checked={data.walletAction === action}
-                onChange={() => {
-                  setWalletType(action === 'import' ? 'w5r1' : 'tg');
-                  onChange({ ...data, walletAction: action as 'keep' | 'generate' | 'import', mnemonic: '', mnemonicSaved: false });
-                }}
-              />
-              <span>
-                {action === 'keep' && 'Keep existing wallet'}
-                {action === 'generate' && 'Generate new wallet'}
-                {action === 'import' && 'Import from mnemonic'}
-              </span>
-            </label>
-          ))}
-        </div>
-      )}
-
-      {supportsTelegramWallet && data.walletAction !== 'keep' && !showMnemonic && (
-        <div className="form-group">
-          <label htmlFor="wallet-type">Wallet type</label>
-          <select id="wallet-type" value={walletType} onChange={(event) => setWalletType(event.target.value as 'tg' | 'w5r1')}>
-            <option value="tg">TgWallet (Telegram compatible)</option>
-            <option value="w5r1">V5R1</option>
-          </select>
-        </div>
-      )}
-      {data.walletAction === 'import' && !showMnemonic && (
-        <div className="form-group">
-          <label>Recovery Phrase ({walletType === 'tg' ? '12 or 24' : '24'} words)</label>
-          <textarea
-            value={data.mnemonic}
-            onChange={(e) => onChange({ ...data, mnemonic: e.target.value })}
-            placeholder="word1 word2 word3 ... word24"
-            className="w-full mono"
-            style={{ minHeight: '80px' }}
-          />
-        </div>
-      )}
-
-      {walletType === 'tg' && data.walletAction !== 'keep' && (
-        <p className="helper-text">
-          If the Telegram account already has a wallet, import its native recovery phrase.
-          A new TgWallet is linked automatically when the account has no wallet.
-        </p>
-      )}
-      {actionNeeded && data.walletAction !== 'keep' && (
-        <button onClick={handleAction} disabled={actionLoading || (data.walletAction === 'import' && !validImportLength)} type="button">
-          {actionLoading ? <><span className="spinner sm" /> Working...</> : data.walletAction === 'generate' ? 'Generate Wallet' : 'Import Wallet'}
-        </button>
-      )}
-
-      {showMnemonic && (
+      <h2 className="step-title">{backingUp ? 'Back up your wallet' : 'TON Wallet'}</h2>
+      {status && (backingUp || keeping) && (
         <>
-          {data.walletAddress && (
-            <div className="card" style={{ marginBottom: '16px' }}>
-              <div style={{ color: 'var(--text-secondary)', marginBottom: '4px' }}>Wallet Address</div>
-              <div className="form-row" style={{ alignItems: 'center' }}>
-                <span className="mono" style={{ fontWeight: 600, fontSize: '14px', wordBreak: 'break-all', color: 'var(--text-primary)' }}>
-                  {data.walletAddress}
-                </span>
-                <CopyButton text={data.walletAddress} />
-              </div>
+          <div className="card">
+            <div className="helper-text">{keeping ? 'Current wallet' : 'Wallet address'}</div>
+            <div className="form-row" style={{ alignItems: 'center' }}>
+              <span className="mono" style={{ wordBreak: 'break-all' }}>{data.walletAddress}</span>
+              <CopyButton text={data.walletAddress} />
+            </div>
+          </div>
+          {keeping && (
+            <div className="wallet-hint">
+              Your agent will keep using this wallet.
+              <button type="button" disabled={loading} onClick={() => select(userMode ? 'telegram' : 'generate')}>Change wallet</button>
             </div>
           )}
-
-          <div className="warning-card">
-            <strong>WRITE DOWN THESE 24 WORDS</strong>
-            <br />
-            This is your only way to recover your wallet. Store them securely offline. Never share them.
-          </div>
-
-          <ol className="mnemonic-grid">
-            {mnemonicWords.map((word, idx) => (
-              <li key={idx} className="mnemonic-word">
-                <span className="num">{idx + 1}.</span>
-                {word}
-              </li>
-            ))}
-          </ol>
-          <div className="form-row" style={{ justifyContent: 'flex-end', marginBottom: '8px' }}>
-            <CopyButton text={mnemonicWords.join(' ')} />
-          </div>
-
-          <div className="form-group" style={{ marginTop: '16px' }}>
-            <label className="label-inline" style={{ color: 'var(--text-primary)' }}>
-              <input
-                type="checkbox"
-                checked={data.mnemonicSaved}
-                onChange={(e) => onChange({ ...data, mnemonicSaved: e.target.checked })}
-              />
-              <span style={{ fontWeight: 500 }}>I have saved my recovery phrase</span>
-            </label>
-          </div>
         </>
       )}
+      {status && !keeping && !backingUp && (
+        <>
+          <p className="step-description">
+            {afterLogin ? 'This Telegram account has no wallet yet. Create one to link it to your account.' : userMode ? 'Choose how your agent will send and receive TON.' : 'Your bot will use a local TON wallet on this device.'}
+          </p>
+          {status.exists && <div className="warning-card">Changing wallets will replace your current wallet in Teleton. Save its recovery phrase first.</div>}
+          {userMode && !afterLogin && (
+            <div className="wallet-options">
+              <button type="button" disabled={busy} aria-pressed={telegram} onClick={() => select('telegram')}>
+                <span className="wallet-icon-row">
+                  <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+                    <circle cx="16" cy="16" r="16" fill="#269fdf"/>
+                    <path fill="white" d="M6.6 15.4 23.3 9c1.2-.5 1.8.1 1.5 1.6l-2.7 12.5c-.2 1.1-.9 1.4-1.9.7L13.9 19c-.8-.6-.6-1.1.1-1.7l6.3-5.3c.4-.4.1-.6-.4-.3l-8.3 5.2c-.6.4-1.1.4-1.8.2l-3.2-1c-.6-.2-.6-.5 0-.7Z"/>
+                  </svg>
+                  <span>Recommended</span>
+                </span>
+                <strong>Telegram Wallet</strong>
+                <small>Use the wallet linked to your Telegram account or create one after signing in.</small>
+              </button>
+              <button type="button" disabled={busy} aria-pressed={!telegram} onClick={() => select('generate')}>
+                <span className="wallet-icon-row"><WalletIcon /></span>
+                <strong>Local Wallet</strong>
+                <small>Create a separate wallet for your agent on this device, independent of Telegram.</small>
+              </button>
+            </div>
+          )}
+          {telegram ? (
+            <div className="wallet-hint">
+              Already have a wallet on this Telegram account?
+              <strong>Your agent will use the existing one.</strong>
+            </div>
+          ) : importing ? (
+            <div className="form-group">
+              <label htmlFor="wallet-phrase">Recovery phrase (24 words)</label>
+              <textarea id="wallet-phrase" value={phrase} disabled={busy} spellCheck={false} autoComplete="off"
+                onChange={(e) => setPhrase(e.target.value)} className="w-full mono" rows={3} />
+            </div>
+          ) : !afterLogin && (
+            <div className="wallet-hint">
+              Already have a local TON wallet?
+              <button type="button" disabled={busy} onClick={() => select('import')}>Import recovery phrase</button>
+            </div>
+          )}
+        </>
+      )}
+      {backingUp && (
+        <>
+          <div className="warning-card">Write down these {words.length} words in order. Store them securely offline and never share them.</div>
+          <ol className="mnemonic-grid">
+            {words.map((word, i) => <li key={i} className="mnemonic-word"><span className="num">{i + 1}.</span>{word}</li>)}
+          </ol>
+          <div className="form-row" style={{ justifyContent: 'flex-end' }}><CopyButton text={words.join(' ')} /></div>
+          <label className="label-inline">
+            <input type="checkbox" checked={data.mnemonicSaved} disabled={loading}
+              onChange={(e) => setData({ ...data, mnemonicSaved: e.target.checked })} />
+            I have saved my recovery phrase
+          </label>
+        </>
+      )}
+      {(walletError || error) && <div className="alert error">{walletError || error}</div>}
+      <div className="setup-nav" style={{ justifyContent: 'space-between' }}>
+        <button type="button" className="btn-ghost" onClick={back} disabled={busy || loading || (backingUp && !data.mnemonicSaved)}>Back</button>
+        {status && (telegram || keeping || backingUp ? (
+          <button type="button" onClick={userMode && !afterLogin ? next : handleSave} disabled={!canAdvance || loading}>
+            {userMode && !afterLogin ? 'Next: Telegram' : loading ? 'Saving...' : 'Finish Setup'}
+          </button>
+        ) : (
+          <button type="button" onClick={createOrImport} disabled={busy || (importing && !valid)}>
+            {busy ? 'Working...' : importing ? 'Import Wallet' : afterLogin ? 'Create Telegram Wallet' : 'Create Local Wallet'}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

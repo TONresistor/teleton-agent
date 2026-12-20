@@ -219,6 +219,41 @@ export function createSetupRoutes(options?: {
     });
   });
 
+  app.post("/wallet/telegram", async (c) => {
+    try {
+      const { authSessionId, previousAddress } = await c.req.json<{
+        authSessionId: string;
+        previousAddress?: string;
+      }>();
+      if (!authSessionId) return c.json({ success: false, error: "Missing authSessionId" }, 400);
+      const wallet = await authManager.getTelegramWallet(authSessionId);
+      const current = loadWallet();
+      if (
+        walletExists() &&
+        (!current || (current.address !== previousAddress && current.address !== wallet?.address))
+      ) {
+        return c.json(
+          { success: false, error: "Wallet changed. Review your wallet selection." },
+          409
+        );
+      }
+      if (!wallet) return c.json({ success: true, data: { exists: false } });
+      if (current?.address !== wallet.address || current.keySource !== "telegram-wallet") {
+        saveWallet({
+          ...wallet,
+          version: "tg",
+          keySource: "telegram-wallet",
+          telegramAssociation: "linked",
+          mnemonic: [],
+          createdAt: new Date().toISOString(),
+        });
+      }
+      return c.json({ success: true, data: { exists: true, address: wallet.address } });
+    } catch (error: unknown) {
+      return apiError(c, error, 400);
+    }
+  });
+
   // ── POST /wallet/generate ─────────────────────────────────────────
   app.post("/wallet/generate", async (c) => {
     try {

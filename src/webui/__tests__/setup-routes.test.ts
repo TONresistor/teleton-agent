@@ -25,6 +25,7 @@ vi.mock("../../workspace/manager.js", () => ({
 }));
 
 const mockAuthManager = {
+  getTelegramWallet: vi.fn(),
   sendCode: vi.fn(),
   verifyCode: vi.fn(),
   verifyPassword: vi.fn(),
@@ -52,6 +53,7 @@ vi.mock("../../providers/grok-build-credentials.js", () => ({
 
 vi.mock("../setup-auth.js", () => ({
   TelegramAuthManager: class {
+    getTelegramWallet = mockAuthManager.getTelegramWallet;
     sendCode = mockAuthManager.sendCode;
     verifyCode = mockAuthManager.verifyCode;
     verifyPassword = mockAuthManager.verifyPassword;
@@ -526,6 +528,46 @@ describe("Setup API Routes", () => {
       const data = await res.json();
       expect(data.data.exists).toBe(true);
       expect(data.data.address).toBe("UQB...wallet");
+    });
+  });
+
+  describe("POST /wallet/telegram", () => {
+    it("uses only the authenticated account wallet's public details", async () => {
+      const wallet = { address: "existing", publicKey: "ab".repeat(32) };
+      mockAuthManager.getTelegramWallet.mockResolvedValueOnce(wallet);
+      const res = await post(app, "/wallet/telegram", { authSessionId: "session" });
+      expect(await res.json()).toEqual({
+        success: true,
+        data: { exists: true, address: "existing" },
+      });
+      expect(saveWallet).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ...wallet,
+          version: "tg",
+          telegramAssociation: "linked",
+          keySource: "telegram-wallet",
+          mnemonic: [],
+        })
+      );
+      expect(generateWallet).not.toHaveBeenCalled();
+    });
+
+    it("only offers creation for a confirmed empty account", async () => {
+      mockAuthManager.getTelegramWallet.mockResolvedValueOnce(null);
+      const res = await post(app, "/wallet/telegram", { authSessionId: "session" });
+      expect(await res.json()).toEqual({ success: true, data: { exists: false } });
+      mockAuthManager.getTelegramWallet.mockRejectedValueOnce(new Error("Unavailable"));
+      const failed = await post(app, "/wallet/telegram", { authSessionId: "session" });
+      expect(failed.status).toBe(400);
+      expect(saveWallet).not.toHaveBeenCalled();
+      expect(generateWallet).not.toHaveBeenCalled();
+    });
+
+    it("does not overwrite a wallet that appeared during login", async () => {
+      (walletExists as Mock).mockReturnValue(true);
+      mockAuthManager.getTelegramWallet.mockResolvedValueOnce({ address: "other" });
+      expect((await post(app, "/wallet/telegram", { authSessionId: "session" })).status).toBe(409);
+      expect(saveWallet).not.toHaveBeenCalled();
     });
   });
 

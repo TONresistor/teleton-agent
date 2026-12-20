@@ -41,6 +41,12 @@ export const setup = {
 
   getWalletStatus: () => fetchSetupAPI<WalletStatus>("/setup/wallet/status"),
 
+  useTelegramWallet: (authSessionId: string, previousAddress: string) =>
+    fetchSetupAPI<WalletStatus>("/setup/wallet/telegram", {
+      method: "POST",
+      body: JSON.stringify({ authSessionId, previousAddress }),
+    }),
+
   generateWallet: (version: "tg" | "w5r1" = "tg") => fetchSetupAPI<WalletResult>("/setup/wallet/generate", { method: "POST", body: JSON.stringify({version}) }),
 
   importWallet: (mnemonic: string, version: "tg" | "w5r1" = "w5r1") =>

@@ -46,8 +46,7 @@ export interface WizardData {
   tonapiKey: string;
   toncenterKey: string;
   tavilyKey: string;
-  walletAction: 'keep' | 'generate' | 'import';
-  mnemonic: string;
+  walletAction: 'keep' | 'generate' | 'import' | 'telegram' | 'create-telegram';
   walletAddress: string;
   mnemonicSaved: boolean;
   authSessionId: string;
@@ -88,7 +87,6 @@ const DEFAULTS: WizardData = {
   toncenterKey: '',
   tavilyKey: '',
   walletAction: 'generate',
-  mnemonic: '',
   walletAddress: '',
   mnemonicSaved: false,
   authSessionId: '',
@@ -127,6 +125,7 @@ function validateStep(step: number, data: WizardData): boolean {
     }
     case 3:
       // Wallet: if generated/imported, must confirm mnemonic saved
+      if (data.walletAction === 'telegram') return data.telegramMode === 'user';
       if (data.walletAction === 'keep') return true;
       if (!data.walletAddress) return false;
       return data.mnemonicSaved;
@@ -136,6 +135,7 @@ function validateStep(step: number, data: WizardData): boolean {
       if (data.authMode === 'phone') return data.phone.startsWith('+');
       return true;
     case 5:
+      if (data.walletAction === 'create-telegram') return data.mnemonicSaved && !!data.walletAddress;
       return data.telegramUser !== null && (data.authMode === 'phone' || !!data.telegramUser.phone || /^\+\d{5,15}$/.test(data.phone));
     default:
       return false;
@@ -231,6 +231,14 @@ export function SetupProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     setError('');
     try {
+      if (data.walletAction === 'telegram' && data.telegramMode === 'user') {
+        const wallet = await setup.useTelegramWallet(data.authSessionId, data.walletAddress);
+        if (!wallet.exists) {
+          setData((current) => ({ ...current, walletAction: 'create-telegram', mnemonicSaved: false }));
+          return;
+        }
+        setData((current) => ({ ...current, walletAction: 'keep', walletAddress: wallet.address ?? '' }));
+      }
       await setup.saveConfig(buildConfig());
       setSaved(true);
     } catch (err) {
@@ -238,7 +246,7 @@ export function SetupProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [buildConfig]);
+  }, [buildConfig, data]);
 
   // Once launched, the setup endpoint no longer exists. Retry only the handoff.
   const launchToken = useRef<string | null>(null);
@@ -261,9 +269,10 @@ export function SetupProvider({ children }: { children: ReactNode }) {
   // If Telegram omits it, ConnectStep collects it for a manual save.
   useEffect(() => {
     if (step !== steps.length - 1 || data.telegramMode !== 'user' || !data.telegramUser) return;
+    if (data.walletAction === 'create-telegram') return;
     if (data.authMode === 'qr' && !data.telegramUser.phone) return;
     if (!saved && !loading && !error) void handleSave();
-  }, [step, steps.length, data.telegramMode, data.telegramUser, data.authMode, saved, loading, error, handleSave]);
+  }, [step, steps.length, data.telegramMode, data.telegramUser, data.authMode, data.walletAction, saved, loading, error, handleSave]);
 
   return (
     <SetupContext.Provider
