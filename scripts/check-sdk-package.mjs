@@ -78,6 +78,7 @@ try {
   SDK_VERSION,
   type PluginManifest,
   type PluginSDK,
+  type StorageReadOnlyResult,
   type SimpleToolDef,
   type ToolMode,
   type StartContext,
@@ -106,6 +107,17 @@ const tools: SimpleToolDef<{ name: string }>[] = [{
 
 export function acceptsSdk(sdk: PluginSDK): string {
   return sdk.version;
+}
+
+export function acceptsReadOnlyStorage(sdk: PluginSDK): StorageReadOnlyResult<unknown> {
+  if (!sdk.storage) throw new Error("Storage is unavailable");
+  return sdk.storage.getReadOnly("foundation.status");
+}
+
+export function acceptsReadOnlySnapshot(sdk: PluginSDK) {
+  if (!sdk.storage) throw new Error("Storage is unavailable");
+  const snapshot = sdk.storage.getReadOnlyMany(["foundation.status", "owner.monitor"]);
+  return snapshot["foundation.status"];
 }
 
 export function start(context: StartContext): void {

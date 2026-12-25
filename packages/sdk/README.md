@@ -906,6 +906,8 @@ TTL must be finite and non-negative; `ttl: 0` expires immediately. Values that c
 | `has(key)` | `boolean` | Check if key exists and is not expired |
 | `clear()` | `void` | Delete all keys |
 
+Both methods freeze their result envelopes; `getReadOnlyMany()` also freezes the returned key map. Parsed `value` payloads are ordinary JSON values and are not recursively frozen; treat them as read-only when using the snapshot.
+
 ```typescript
 // Simple counter
 const count = sdk.storage.get<number>("visits") ?? 0;

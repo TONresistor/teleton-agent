@@ -116,6 +116,19 @@ describe("StorageSDK", () => {
       expect(snapshot["__proto__"]).toEqual({ status: "FOUND", value: "ordinary-value", expiresAt: null });
     });
 
+    it("freezes result envelopes and the multi-key map without deep-freezing JSON payloads", () => {
+      storage.set("payload", { nested: { retained: true } });
+
+      const single = storage.getReadOnly<{ nested: { retained: boolean } }>("payload");
+      const many = storage.getReadOnlyMany(["payload"]);
+
+      expect(Object.isFrozen(single)).toBe(true);
+      expect(Object.isFrozen(many)).toBe(true);
+      expect(Object.isFrozen(many.payload)).toBe(true);
+      expect(Object.isFrozen(many.payload.value)).toBe(false);
+      expect((many.payload.value as { nested: { retained: boolean } }).nested.retained).toBe(true);
+    });
+
     it("rejects malformed read-only key lists", () => {
       expect(() => storage.getReadOnlyMany(["ok", 1] as unknown as string[])).toThrow(PluginSDKError);
     });

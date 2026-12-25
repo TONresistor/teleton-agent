@@ -86,12 +86,15 @@ export function createStorageSDK(db: Database.Database): StorageSDK {
     getReadOnly<T>(key: string): StorageReadOnlyResult<T> {
       // Deliberately SELECT-only: unlike get(), this never runs probabilistic
       // cleanup and never deletes an individually expired row.
-      return readOnlyMany([key])[key] as StorageReadOnlyResult<T>;
+      return Object.freeze(readOnlyMany([key])[key]) as StorageReadOnlyResult<T>;
     },
 
     getReadOnlyMany(keys: readonly string[]): Readonly<Record<string, StorageReadOnlyResult<unknown>>> {
-      // One SELECT gives callers a consistent, immutable point-in-time key snapshot.
-      return Object.freeze(readOnlyMany(keys));
+      // One SELECT gives callers a consistent point-in-time key snapshot.
+      // Freeze the map and result envelopes; parsed JSON payloads remain ordinary values.
+      const snapshot = readOnlyMany(keys);
+      for (const result of Object.values(snapshot)) Object.freeze(result);
+      return Object.freeze(snapshot);
     },
 
     get<T>(key: string): T | undefined {
