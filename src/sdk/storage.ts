@@ -62,7 +62,7 @@ export function createStorageSDK(db: Database.Database): StorageSDK {
       .all(...uniqueKeys) as Array<{ key: string; value: string; expires_at: number | null }>;
     const byKey = new Map(rows.map((row) => [row.key, row]));
     const now = Date.now();
-    const result: Record<string, StorageReadOnlyResult<unknown>> = {};
+    const result = Object.create(null) as Record<string, StorageReadOnlyResult<unknown>>;
     for (const key of uniqueKeys) {
       const row = byKey.get(key);
       if (!row) {

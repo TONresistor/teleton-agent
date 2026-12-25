@@ -108,6 +108,14 @@ describe("StorageSDK", () => {
       ).toBeDefined();
     });
 
+    it("safely represents special object keys without changing the snapshot prototype", () => {
+      storage.set("__proto__", "ordinary-value");
+      const snapshot = storage.getReadOnlyMany(["__proto__"]);
+      expect(Object.getPrototypeOf(snapshot)).toBeNull();
+      expect(Object.hasOwn(snapshot, "__proto__")).toBe(true);
+      expect(snapshot["__proto__"]).toEqual({ status: "FOUND", value: "ordinary-value", expiresAt: null });
+    });
+
     it("rejects malformed read-only key lists", () => {
       expect(() => storage.getReadOnlyMany(["ok", 1] as unknown as string[])).toThrow(PluginSDKError);
     });
