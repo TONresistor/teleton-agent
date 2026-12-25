@@ -898,7 +898,9 @@ TTL must be finite and non-negative; `ttl: 0` expires immediately. Values that c
 
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `get<T>(key)` | `T \| undefined` | Get value (undefined if missing or expired) |
+| `get<T>(key)` | `T \| undefined` | Get value (undefined if missing or expired); may run lazy expiry cleanup |
+| `getReadOnly<T>(key)` | `StorageReadOnlyResult<T>` | SELECT-only read; reports `FOUND`, `MISSING` or `EXPIRED` without cleanup or deletion |
+| `getReadOnlyMany(keys)` | `Readonly<Record<string, StorageReadOnlyResult<unknown>>>` | Read several keys in one SELECT-only point-in-time snapshot |
 | `set<T>(key, value, opts?)` | `void` | Set value (optional `{ ttl: ms }` for expiration) |
 | `delete(key)` | `boolean` | Delete a key (true if existed) |
 | `has(key)` | `boolean` | Check if key exists and is not expired |
@@ -911,6 +913,13 @@ sdk.storage.set("visits", count + 1);
 
 // Cache with 5-minute TTL
 sdk.storage.set("api_result", data, { ttl: 300_000 });
+
+// Strict read-only inspection; expired rows remain untouched.
+const snapshot = sdk.storage.getReadOnlyMany(["foundation.status", "owner.monitor"]);
+const foundation = snapshot["foundation.status"];
+if (foundation.status === "FOUND") {
+  // Use foundation.value without invoking lazy cleanup.
+}
 ```
 
 ---

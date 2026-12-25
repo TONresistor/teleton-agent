@@ -139,7 +139,7 @@
                         <tr><td><code>sdk.telegram</code></td><td><code>sendMessage()</code>, <code>editMessage()</code>, <code>deleteMessage()</code>, <code>sendPhoto()</code>, <code>sendVideo()</code>, <code>sendVoice()</code>, <code>sendGift()</code>, <code>getStarsBalance()</code>, <code>createPoll()</code>, <code>banUser()</code></td></tr>
                         <tr><td><code>sdk.bot</code></td><td><code>onInlineQuery()</code>, <code>onCallback()</code>, <code>editInlineMessage()</code>, <code>keyboard()</code></td></tr>
                         <tr><td><code>sdk.secrets</code></td><td><code>get()</code>, <code>require()</code>, <code>has()</code></td></tr>
-                        <tr><td><code>sdk.storage</code></td><td><code>get()</code>, <code>set()</code>, <code>delete()</code>, <code>has()</code>, <code>clear()</code> (KV with TTL)</td></tr>
+                        <tr><td><code>sdk.storage</code></td><td><code>get()</code>, <code>getReadOnly()</code>, <code>getReadOnlyMany()</code>, <code>set()</code>, <code>delete()</code>, <code>has()</code>, <code>clear()</code> (KV with TTL and SELECT-only snapshots)</td></tr>
                         <tr><td><code>sdk.db</code></td><td>Raw <code>better-sqlite3</code> database, isolated per plugin</td></tr>
                         <tr><td><code>sdk.log</code></td><td><code>info()</code>, <code>warn()</code>, <code>error()</code>, <code>debug()</code></td></tr>
                         <tr><td><code>sdk.on()</code></td><td>Register hooks: <code>tool:before</code>, <code>tool:after</code>, <code>prompt:before</code>, <code>session:start</code>, <code>message:receive</code>, <code>agent:start</code>, etc.</td></tr>

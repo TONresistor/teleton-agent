@@ -108,6 +108,7 @@ export type {
   SecretDeclaration,
   // Storage
   StorageSDK,
+  StorageReadOnlyResult,
   // Plugin definitions
   SimpleToolDef,
   PluginManifest,
