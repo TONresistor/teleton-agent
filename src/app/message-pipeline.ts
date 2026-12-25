@@ -37,7 +37,7 @@ export class MessagePipeline {
   private deps: MessagePipelineDependencies;
   private debouncer: MessageDebouncer | null = null;
   private messageHandlerBridge: ITelegramBridge | null = null;
-  private callbackHandlerRegistered = false;
+  private callbackBridge: ITelegramBridge | null = null;
   private acceptingMessages = false;
   private messagesProcessed = 0;
   private walletBootstrap?: TelegramWalletBootstrap;
@@ -47,9 +47,6 @@ export class MessagePipeline {
   }
 
   update(deps: MessagePipelineDependencies): void {
-    if (deps.bridge !== this.deps.bridge) {
-      this.callbackHandlerRegistered = false;
-    }
     this.deps = deps;
   }
 
@@ -115,22 +112,22 @@ export class MessagePipeline {
     const hookCount = countPluginEventHooks(this.deps.modules, "onMessage");
     if (hookCount > 0) log.info(`${hookCount} plugin onMessage hook(s) registered`);
 
-    if (!this.callbackHandlerRegistered && isUserBridge(this.deps.bridge)) {
+    if (isUserBridge(this.deps.bridge) && this.callbackBridge !== this.deps.bridge) {
       const userBridge = this.deps.bridge;
-      userBridge
-        .getClient()
-        .addCallbackQueryHandler(
-          createUserPluginCallbackHandler(userBridge, (event) =>
-            dispatchPluginCallback(this.deps.modules, event)
-          )
-        );
-      this.callbackHandlerRegistered = true;
+      userBridge.getClient().addCallbackQueryHandler(
+        createUserPluginCallbackHandler(userBridge, async (event) => {
+          if (this.acceptingMessages && this.deps.bridge === userBridge) {
+            await dispatchPluginCallback(this.deps.modules, event);
+          }
+        })
+      );
+      this.callbackBridge = this.deps.bridge;
       this.logCallbackHooks();
-    } else if (!this.callbackHandlerRegistered && isBotBridge(this.deps.bridge)) {
+    } else if (isBotBridge(this.deps.bridge)) {
       this.deps.inlineRouter.setCallbackObserver((event) =>
         dispatchPluginCallback(this.deps.modules, event)
       );
-      this.callbackHandlerRegistered = true;
+      this.callbackBridge = this.deps.bridge;
       this.logCallbackHooks();
     }
   }
@@ -148,10 +145,6 @@ export class MessagePipeline {
     } catch (error) {
       log.error({ err: error }, "Message queue drain failed");
     }
-  }
-
-  resetCallbackRegistration(): void {
-    this.callbackHandlerRegistered = false;
   }
 
   private wireBotMode(firstStart: boolean): void {

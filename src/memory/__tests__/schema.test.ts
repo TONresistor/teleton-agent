@@ -26,6 +26,13 @@ describe("Memory Schema", () => {
   // TABLE CREATION
   // ============================================
 
+  it("refuses to relabel a newer schema", () => {
+    ensureSchema(db);
+    setSchemaVersion(db, "99.0.0");
+    expect(() => runMigrations(db)).toThrow("newer than supported");
+    expect(getSchemaVersion(db)).toBe("99.0.0");
+  });
+
   describe("Table Creation", () => {
     it("creates all required core tables after initialization", () => {
       ensureSchema(db);

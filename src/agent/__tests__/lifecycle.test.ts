@@ -18,12 +18,10 @@ describe("AgentLifecycle", () => {
     lifecycle = new AgentLifecycle();
   });
 
-  // 1. Initial state is stopped
   it("initial state is stopped", () => {
     expect(lifecycle.getState()).toBe("stopped");
   });
 
-  // 2. start() transitions to starting then running
   it("start() transitions to starting then running", async () => {
     const events: StateChangeEvent[] = [];
     lifecycle.on("stateChange", (e: StateChangeEvent) => events.push(e));
@@ -36,7 +34,6 @@ describe("AgentLifecycle", () => {
     expect(lifecycle.getState()).toBe("running");
   });
 
-  // 3. start() when already running is no-op
   it("start() when already running is no-op", async () => {
     await lifecycle.start(async () => {});
     expect(lifecycle.getState()).toBe("running");
@@ -48,7 +45,6 @@ describe("AgentLifecycle", () => {
     expect(events).toHaveLength(0);
   });
 
-  // 4. start() when already starting returns same promise
   it("start() when already starting returns same promise", async () => {
     let resolveStart!: () => void;
     const startFn = () =>
@@ -66,7 +62,6 @@ describe("AgentLifecycle", () => {
     expect(lifecycle.getState()).toBe("running");
   });
 
-  // 5. start() when stopping throws
   it("start() when stopping throws", async () => {
     let resolveStop!: () => void;
     await lifecycle.start(async () => {});
@@ -86,7 +81,6 @@ describe("AgentLifecycle", () => {
     await stopPromise;
   });
 
-  // 6. stop() transitions to stopping then stopped
   it("stop() transitions to stopping then stopped", async () => {
     await lifecycle.start(async () => {});
 
@@ -101,7 +95,6 @@ describe("AgentLifecycle", () => {
     expect(lifecycle.getState()).toBe("stopped");
   });
 
-  // 7. stop() when already stopped is no-op
   it("stop() when already stopped is no-op", async () => {
     const events: StateChangeEvent[] = [];
     lifecycle.on("stateChange", (e: StateChangeEvent) => events.push(e));
@@ -110,7 +103,6 @@ describe("AgentLifecycle", () => {
     expect(events).toHaveLength(0);
   });
 
-  // 8. stop() when already stopping returns same promise
   it("stop() when already stopping returns same promise", async () => {
     await lifecycle.start(async () => {});
 
@@ -130,7 +122,6 @@ describe("AgentLifecycle", () => {
     expect(lifecycle.getState()).toBe("stopped");
   });
 
-  // 9. stop() when starting waits for start then stops
   it("stop() when starting waits for start then stops", async () => {
     let resolveStart!: () => void;
     const startFn = () =>
@@ -157,7 +148,6 @@ describe("AgentLifecycle", () => {
     expect(events.map((e) => e.state)).toEqual(["running", "stopping", "stopped"]);
   });
 
-  // 10. Failed start() reverts to stopped with error
   it("failed start() reverts to stopped with error", async () => {
     const events: StateChangeEvent[] = [];
     lifecycle.on("stateChange", (e: StateChangeEvent) => events.push(e));
@@ -187,7 +177,6 @@ describe("AgentLifecycle", () => {
     expect(lifecycle.getState()).toBe("stopped");
   });
 
-  // 11. start() after failed start works and clears error
   it("start() after failed start works and clears error", async () => {
     await lifecycle
       .start(async () => {
@@ -203,7 +192,6 @@ describe("AgentLifecycle", () => {
     expect(lifecycle.getError()).toBeUndefined();
   });
 
-  // 12. stateChange events include correct payload
   it("stateChange events include correct payload", async () => {
     const events: StateChangeEvent[] = [];
     lifecycle.on("stateChange", (e: StateChangeEvent) => events.push(e));
@@ -218,62 +206,14 @@ describe("AgentLifecycle", () => {
     }
   });
 
-  // 13. Subsystems are started in correct order (mock tracks call order)
-  it("subsystems are started in correct order", async () => {
-    const order: string[] = [];
-    const startFn = async () => {
-      order.push("plugins");
-      order.push("mcp");
-      order.push("telegram");
-      order.push("modules");
-      order.push("debouncer");
-    };
-
-    await lifecycle.start(startFn);
-    expect(order).toEqual(["plugins", "mcp", "telegram", "modules", "debouncer"]);
-  });
-
-  // 14. Subsystems are stopped in reverse order
-  it("subsystems are stopped in reverse order", async () => {
-    await lifecycle.start(async () => {});
-
-    const order: string[] = [];
-    const stopFn = async () => {
-      order.push("watcher");
-      order.push("mcp");
-      order.push("debouncer");
-      order.push("handler");
-      order.push("modules");
-      order.push("bridge");
-    };
-
-    await lifecycle.stop(stopFn);
-    expect(order).toEqual(["watcher", "mcp", "debouncer", "handler", "modules", "bridge"]);
-  });
-
-  // 15. Individual subsystem failure during stop doesn't cascade
-  it("individual subsystem failure during stop does not cascade", async () => {
-    await lifecycle.start(async () => {});
-
-    const completed: string[] = [];
-    const stopFn = async () => {
-      completed.push("step1");
-      // Simulate a failure in one subsystem
-      try {
-        throw new Error("MCP close failed");
-      } catch {
-        // Error handled internally
-      }
-      completed.push("step2");
-      completed.push("step3");
-    };
-
-    await lifecycle.stop(stopFn);
+  it("shares shutdown across stop requests waiting for the same start", async () => {
+    const stop = vi.fn(async () => {});
+    const start = lifecycle.start(async () => {});
+    await Promise.all([start, lifecycle.stop(stop), lifecycle.stop(stop)]);
+    expect(stop).toHaveBeenCalledOnce();
     expect(lifecycle.getState()).toBe("stopped");
-    expect(completed).toEqual(["step1", "step2", "step3"]);
   });
 
-  // 16. getUptime() returns seconds when running, null when stopped
   it("getUptime() returns seconds when running, null when stopped", async () => {
     expect(lifecycle.getUptime()).toBeNull();
 
@@ -288,7 +228,6 @@ describe("AgentLifecycle", () => {
     expect(lifecycle.getUptime()).toBeNull();
   });
 
-  // 17. getError() returns null after successful start
   it("getError() returns undefined after successful start", async () => {
     // First, fail a start
     await lifecycle

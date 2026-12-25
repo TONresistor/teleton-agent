@@ -153,10 +153,7 @@ export class AgentLifecycleController {
     deps.messagePipeline.resetMetrics();
     await this.emitAgentStartHook(deps, pluginNames.length, toolCount);
 
-    const adminChatId = deps.config.telegram.admin_ids[0];
-    if (deps.config.heartbeat.enabled && adminChatId) {
-      deps.heartbeatRunner.start(adminChatId, deps.config.heartbeat.interval_ms);
-    }
+    this.refreshHeartbeat();
 
     if (deps.bridge.getMode() === "user") {
       this.recurringTasks = new RecurringTaskRunner(
@@ -182,6 +179,15 @@ export class AgentLifecycleController {
     );
     this.retentionTimer.unref();
     void deps.memory.messages.startPendingEmbeddingBackfill();
+  }
+
+  refreshHeartbeat(): void {
+    if (!this.deps) return;
+    const { config, heartbeatRunner } = this.deps;
+    const admin = config.telegram.admin_ids[0];
+    if (config.heartbeat.enabled && admin)
+      heartbeatRunner.start(admin, config.heartbeat.interval_ms);
+    else heartbeatRunner.stop();
   }
 
   async stop(): Promise<void> {
@@ -231,7 +237,6 @@ export class AgentLifecycleController {
     this.hookRunner = undefined;
     deps.agent.setHookRunner(undefined);
 
-    deps.messagePipeline.resetCallbackRegistration();
     try {
       await deps.bridge.disconnect();
     } catch (error: unknown) {

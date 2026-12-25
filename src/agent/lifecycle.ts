@@ -125,6 +125,8 @@ export class AgentLifecycle extends EventEmitter {
         // Start failed — agent is already stopped
         return;
       }
+      // Other callers may have begun shutdown while we waited.
+      return this.stop(fn);
     }
 
     this.transition("stopping");

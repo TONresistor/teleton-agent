@@ -42,8 +42,6 @@ export class TeletonApp {
   private config: Config;
   private agent: AgentRuntime;
   private bridge: ITelegramBridge;
-  private messageHandler: MessageHandler;
-  private adminHandler: AdminHandler;
   private toolRegistry: ToolRegistry;
   private modules: PluginModule[] = [];
   private memory: MemorySystem;
@@ -53,12 +51,11 @@ export class TeletonApp {
   private providerRuntime: ProviderRuntime;
   private lifecycle = new AgentLifecycle();
   private userHookEvaluator: UserHookEvaluator | null = null;
-  private heartbeatRunner: HeartbeatRunner;
-  private scheduledTaskHandler: ScheduledTaskHandler;
   private inlineRouter = new InlineRouter();
   private pluginRateLimiter = new PluginRateLimiter();
   private inlineMiddlewareBridge: ITelegramBridge | null = null;
-  private messagePipeline: MessagePipeline;
+  private messagePipeline?: MessagePipeline;
+  private handlers?: ReturnType<TeletonApp["createRuntimeHandlers"]>;
   private agentLifecycleController = new AgentLifecycleController();
 
   private configPath: string;
@@ -76,7 +73,7 @@ export class TeletonApp {
       lifecycle: this.lifecycle,
       sdkDeps: this.sdkDeps,
       userHookEvaluator: this.userHookEvaluator,
-      rewireHooks: () => this.messagePipeline.wirePluginEventHooks(),
+      rewireHooks: () => this.messagePipeline?.wirePluginEventHooks(),
       stopGocoonRunner: () => this.stopGocoonRunner(),
       reloadConfig: () => loadConfig(this.configPath),
       applyConfigKey: (key, value) => this.applyHotConfigKey(key, value),
@@ -91,23 +88,20 @@ export class TeletonApp {
 
     this.providerRuntime.updateConfig(this.config);
     this.agent.updateConfig(this.config);
-    this.toolRegistry.setAllowFrom(this.config.telegram.allow_from ?? []);
-    this.toolRegistry.setAdminIds(this.config.telegram.admin_ids);
-    this.messageHandler.updateConfig(this.config);
-    this.adminHandler.updateConfig(this.config.telegram);
-    this.scheduledTaskHandler.updateConfig(this.config);
-    this.heartbeatRunner.updateConfig(this.config);
+    this.handlers?.messageHandler.updateConfig(this.config);
+    this.handlers?.adminHandler.updateConfig(this.config.telegram);
+    this.handlers?.scheduledTaskHandler.updateConfig(this.config);
+    this.handlers?.heartbeatRunner.updateConfig(this.config);
     if (key === "telegram.debounce_ms") {
-      this.messagePipeline.updateDebounceMs(this.config.telegram.debounce_ms);
+      this.messagePipeline?.updateDebounceMs(this.config.telegram.debounce_ms);
     }
     initLoggerFromConfig(this.config.logging);
 
-    if (key === "heartbeat.enabled" || key === "telegram.admin_ids") {
-      this.heartbeatRunner.stop();
-      const adminChatId = this.config.telegram.admin_ids[0];
-      if (this.config.heartbeat.enabled && adminChatId) {
-        this.heartbeatRunner.start(adminChatId, this.config.heartbeat.interval_ms);
-      }
+    if (
+      this.lifecycle.getState() === "running" &&
+      (key === "heartbeat.enabled" || key === "telegram.admin_ids")
+    ) {
+      this.agentLifecycleController.refreshHeartbeat();
     }
   }
 
@@ -146,9 +140,6 @@ export class TeletonApp {
     this.agent = new AgentRuntime(this.config, soul, this.toolRegistry);
 
     this.bridge = createBridge(this.config);
-    this.heartbeatRunner = new HeartbeatRunner(this.agent, this.bridge, this.config);
-    this.scheduledTaskHandler = new ScheduledTaskHandler(this.agent, this.bridge, this.config);
-
     this.memory = this.createMemorySystem();
 
     setKnowledgeIndexer(this.memory.knowledge);
@@ -160,44 +151,10 @@ export class TeletonApp {
 
     this.sdkDeps = { bridge: this.bridge };
 
-    this.modules = loadModules(this.toolRegistry, this.config, db);
-
-    const modulePermissions = new ModulePermissions(db);
-    this.toolRegistry.setPermissions(modulePermissions);
-
-    this.messageHandler = new MessageHandler(
-      this.bridge,
-      this.config.telegram,
-      this.agent,
-      db,
-      this.memory.embedder,
-      getDatabase().isVectorSearchReady(),
-      this.config,
-      this.memory.messages
+    this.lifecycle.registerCallbacks(
+      () => this.startAgent(),
+      () => this.stopAgent()
     );
-
-    this.adminHandler = new AdminHandler(
-      this.bridge,
-      this.config.telegram,
-      this.agent,
-      this.configPath,
-      modulePermissions,
-      this.toolRegistry
-    );
-    this.messagePipeline = new MessagePipeline(this.getMessagePipelineDependencies());
-  }
-
-  private getMessagePipelineDependencies() {
-    return {
-      config: this.config,
-      bridge: this.bridge,
-      agent: this.agent,
-      messageHandler: this.messageHandler,
-      adminHandler: this.adminHandler,
-      scheduledTaskHandler: this.scheduledTaskHandler,
-      modules: this.modules,
-      inlineRouter: this.inlineRouter,
-    };
   }
 
   /**
@@ -241,10 +198,6 @@ export class TeletonApp {
 
   /** Start agent subsystems without WebUI/API servers. For bootstrap mode. */
   async startAgentSubsystems(): Promise<void> {
-    this.lifecycle.registerCallbacks(
-      () => this.startAgent(),
-      () => this.stopAgent()
-    );
     await this.lifecycle.start();
   }
 
@@ -277,12 +230,6 @@ ${blue}  ┌──────────────────────�
   │                                                                                       │
   └────────────────────────────────────────────────────────────────── DEV: ZKPROOF.T.ME ──┘${reset}
 `);
-
-    // Register lifecycle callbacks so WebUI routes can call start()/stop() without args
-    this.lifecycle.registerCallbacks(
-      () => this.startAgent(),
-      () => this.stopAgent()
-    );
 
     // Start WebUI server if enabled (before agent — survives agent stop/restart)
     if (this.config.webui.enabled) {
@@ -327,13 +274,20 @@ ${blue}  ┌──────────────────────�
    */
   private async startAgent(): Promise<void> {
     // Reload config from disk (mode switch writes YAML before restart)
-    const previousMode = this.config.telegram.mode;
+    const previousTelegram = this.config.telegram;
     const previousEmbeddingProvider = this.config.embedding.provider;
     const previousEmbeddingModel = this.config.embedding.model;
     const previousEmbeddingDimensions = this.config.embedding.dimensions;
     const previousEmbeddingKey = this.config.embedding.api_key;
     const freshConfig = loadConfig(this.configPath);
-    const modeChanged = freshConfig.telegram.mode !== previousMode;
+    const next = freshConfig.telegram;
+    const bridgeChanged =
+      next.mode !== previousTelegram.mode ||
+      (next.mode === "bot"
+        ? next.bot_token !== previousTelegram.bot_token
+        : next.api_id !== previousTelegram.api_id ||
+          next.api_hash !== previousTelegram.api_hash ||
+          next.phone !== previousTelegram.phone);
     const embeddingChanged =
       freshConfig.embedding.provider !== previousEmbeddingProvider ||
       freshConfig.embedding.model !== previousEmbeddingModel ||
@@ -344,8 +298,8 @@ ${blue}  ┌──────────────────────�
     Object.assign(stableConfig, freshConfig);
     this.providerRuntime.updateConfig(this.config);
 
-    if (modeChanged) {
-      log.info(`Mode changed to "${this.config.telegram.mode}", recreating Telegram bridge`);
+    if (bridgeChanged) {
+      log.info(`Recreating Telegram bridge for updated connection settings`);
       this.bridge = createBridge(this.config);
       this.sdkDeps.bridge = this.bridge;
       this.inlineMiddlewareBridge = null;
@@ -357,23 +311,26 @@ ${blue}  ┌──────────────────────�
       setKnowledgeIndexer(this.memory.knowledge);
     }
 
-    this.rebuildRuntimeGeneration();
+    this.handlers = this.createRuntimeHandlers();
     this.preparePluginBotRuntime();
-    this.messagePipeline.update(this.getMessagePipelineDependencies());
-    await this.agentLifecycleController.start({
+    const pipelineDeps = {
+      ...this.handlers,
       config: this.config,
-      configPath: this.configPath,
-      agent: this.agent,
       bridge: this.bridge,
-      messageHandler: this.messageHandler,
+      agent: this.agent,
+      modules: this.modules,
+      inlineRouter: this.inlineRouter,
+    };
+    if (this.messagePipeline) this.messagePipeline.update(pipelineDeps);
+    else this.messagePipeline = new MessagePipeline(pipelineDeps);
+    await this.agentLifecycleController.start({
+      ...pipelineDeps,
+      configPath: this.configPath,
       messagePipeline: this.messagePipeline,
       toolRegistry: this.toolRegistry,
-      modules: this.modules,
       memory: this.memory,
       sdkDeps: this.sdkDeps,
       providerRuntime: this.providerRuntime,
-      heartbeatRunner: this.heartbeatRunner,
-      scheduledTaskHandler: this.scheduledTaskHandler,
     });
   }
 
@@ -395,13 +352,11 @@ ${blue}  ┌──────────────────────�
   }
 
   /** Build a complete runtime generation so restarts cannot retain stale tools or handlers. */
-  private rebuildRuntimeGeneration(): void {
+  private createRuntimeHandlers() {
     const db = getDatabase().getDb();
     const registry = this.toolRegistry;
     registry.reset(this.config.telegram.mode);
     registerAllTools(registry);
-    registry.setAllowFrom(this.config.telegram.allow_from ?? []);
-    registry.setAdminIds(this.config.telegram.admin_ids);
     const modulePermissions = new ModulePermissions(db);
     registry.setPermissions(modulePermissions);
 
@@ -410,9 +365,8 @@ ${blue}  ┌──────────────────────�
 
     this.agent.updateConfig(this.config);
     this.agent.setToolRegistry(registry);
-    this.agent.initializeContextBuilder(this.memory.embedder, this.memory.context);
 
-    this.messageHandler = new MessageHandler(
+    const messageHandler = new MessageHandler(
       this.bridge,
       this.config.telegram,
       this.agent,
@@ -422,7 +376,7 @@ ${blue}  ┌──────────────────────�
       this.config,
       this.memory.messages
     );
-    this.adminHandler = new AdminHandler(
+    const adminHandler = new AdminHandler(
       this.bridge,
       this.config.telegram,
       this.agent,
@@ -430,8 +384,12 @@ ${blue}  ┌──────────────────────�
       modulePermissions,
       registry
     );
-    this.heartbeatRunner = new HeartbeatRunner(this.agent, this.bridge, this.config);
-    this.scheduledTaskHandler = new ScheduledTaskHandler(this.agent, this.bridge, this.config);
+    return {
+      messageHandler,
+      adminHandler,
+      heartbeatRunner: new HeartbeatRunner(this.agent, this.bridge, this.config),
+      scheduledTaskHandler: new ScheduledTaskHandler(this.agent, this.bridge, this.config),
+    };
   }
 
   private preparePluginBotRuntime(): void {

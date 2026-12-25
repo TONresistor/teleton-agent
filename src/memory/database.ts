@@ -53,7 +53,12 @@ export class MemoryDatabase {
     this.db.pragma(`mmap_size = ${SQLITE_MMAP_SIZE}`);
     this.db.pragma("foreign_keys = ON");
 
-    this.initialize();
+    try {
+      this.initialize();
+    } catch (error) {
+      this.db.close();
+      throw error;
+    }
   }
 
   private initialize(): void {

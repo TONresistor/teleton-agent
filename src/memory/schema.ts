@@ -620,6 +620,11 @@ export const CURRENT_SCHEMA_VERSION = "1.27.0";
 
 export function runMigrations(db: Database.Database): void {
   const currentVersion = getSchemaVersion(db);
+  if (currentVersion && versionLessThan(CURRENT_SCHEMA_VERSION, currentVersion)) {
+    throw new Error(
+      `Database schema ${currentVersion} is newer than supported ${CURRENT_SCHEMA_VERSION}. Upgrade Teleton before opening it.`
+    );
+  }
   if (!currentVersion || versionLessThan(currentVersion, "1.1.0")) {
     log.info("Running migration: Adding scheduled task columns...");
 

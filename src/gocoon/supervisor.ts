@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { execFileSync } from "child_process";
 import { type ChildProcess, spawn } from "child_process";
 import { createLogger } from "../utils/logger.js";
@@ -25,6 +26,8 @@ const MAX_RESTART_FAILURES = 5;
 export class GocoonSupervisor {
   private child: ChildProcess | null = null;
   private stopped = false;
+  private readiness?: AbortController;
+  private restartTimer?: ReturnType<typeof setTimeout>;
   private runningFlag = false;
   private failures = 0;
   private backoffMs = 1_000;
@@ -49,9 +52,8 @@ export class GocoonSupervisor {
     this.stopped = false;
     this.failures = 0;
     this.backoffMs = 1_000;
-    this.spawnChild();
     try {
-      await waitReady(this.healthUrl, this.startGraceMs);
+      await this.launch();
     } catch (err) {
       this.stopped = true; // prevent the exit handler from respawning
       this.killChild();
@@ -63,11 +65,25 @@ export class GocoonSupervisor {
   stop(): void {
     if (this.stopped) return;
     this.stopped = true;
+    clearTimeout(this.restartTimer);
+    this.readiness?.abort();
     this.killChild();
   }
 
   isRunning(): boolean {
     return this.runningFlag;
+  }
+
+  private async launch(): Promise<void> {
+    const readiness = new AbortController();
+    this.readiness = readiness;
+    try {
+      this.spawnChild();
+      await waitReady(this.healthUrl, this.startGraceMs, readiness.signal);
+      readiness.signal.throwIfAborted();
+    } finally {
+      this.readiness = undefined;
+    }
   }
 
   private spawnChild(): void {
@@ -83,31 +99,35 @@ export class GocoonSupervisor {
     };
     child.stdout?.on("data", onData);
     child.stderr?.on("data", onData);
-    child.on("error", (err) => log.error(`gocoon-runner process error: ${getErrorMessage(err)}`));
-    child.on("exit", (code, signal) => this.onChildExit(code, signal));
+    child.on("error", (err) => {
+      log.error(`gocoon-runner process error: ${getErrorMessage(err)}`);
+      if (child === this.child) this.readiness?.abort(err);
+    });
+    child.on("exit", (code, signal) => {
+      if (child !== this.child) return;
+      this.child = null;
+      this.runningFlag = false;
+      // The launch in progress owns the retry until readiness succeeds.
+      if (this.readiness) this.readiness.abort(new Error("Runner exited before readiness"));
+      else this.scheduleRestart(`exit code=${code} signal=${signal}`);
+    });
   }
 
-  private onChildExit(code: number | null, signal: NodeJS.Signals | null): void {
-    this.runningFlag = false;
-    if (this.stopped) {
-      log.info("gocoon-runner stopped");
-      return;
-    }
-    log.warn(
-      `gocoon-runner exited (code=${code ?? "null"} signal=${signal ?? "null"}); restarting in ${this.backoffMs}ms`
-    );
-    setTimeout(() => void this.restart(), this.backoffMs);
+  private scheduleRestart(reason: string): void {
+    if (this.stopped) return;
+    log.warn(`gocoon-runner ${reason}; restarting in ${this.backoffMs}ms`);
+    this.restartTimer = setTimeout(() => void this.restart(), this.backoffMs);
   }
 
   private async restart(): Promise<void> {
     if (this.stopped) return;
     try {
-      this.spawnChild();
-      await waitReady(this.healthUrl, this.startGraceMs);
+      await this.launch();
       this.failures = 0;
       this.backoffMs = 1_000;
       log.info("gocoon-runner recovered");
     } catch (err) {
+      if (this.stopped) return;
       this.failures += 1;
       this.backoffMs = Math.min(this.backoffMs * 2, this.backoffCapMs);
       if (this.failures >= MAX_RESTART_FAILURES) {
@@ -119,11 +139,13 @@ export class GocoonSupervisor {
       log.error(
         `gocoon-runner restart unhealthy (${this.failures}/${MAX_RESTART_FAILURES}): ${getErrorMessage(err)}`
       );
-      this.killChild(); // its exit event reschedules the next restart
+      this.killChild();
+      this.scheduleRestart("failed readiness");
     }
   }
 
   private killChild(): void {
+    this.runningFlag = false;
     const child = this.child;
     this.child = null;
     if (child?.pid != null) killProcessGroup(child.pid);
@@ -158,18 +180,23 @@ export function killProcessGroup(pid: number, graceMs = KILL_GRACE_MS): void {
   }
 }
 
-export async function waitReady(url: string, timeoutMs: number): Promise<void> {
+export async function waitReady(
+  url: string,
+  timeoutMs: number,
+  signal?: AbortSignal
+): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(READY_PROBE_TIMEOUT_MS) });
+      const timeout = AbortSignal.timeout(READY_PROBE_TIMEOUT_MS);
+      const res = await fetch(url, {
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      });
       if (res.ok) return;
     } catch {
-      /* not up yet */
+      signal?.throwIfAborted();
     }
-    await sleep(READY_POLL_INTERVAL_MS);
+    await sleep(READY_POLL_INTERVAL_MS, undefined, { signal });
   }
   throw new Error(`health ${url} not ready within ${timeoutMs}ms`);
 }
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
