@@ -189,7 +189,9 @@ export class TelegramWalletBootstrap {
     if (!this.stopped && this.adminId > 0) {
       try {
         await this.client.sendMessage(String(this.adminId), { message, parseMode: undefined });
-      } catch {}
+      } catch {
+        /* Notification failure must not interrupt wallet setup. */
+      }
     }
   }
   async consume(message: Api.Message): Promise<boolean> {
@@ -245,7 +247,9 @@ export class TelegramWalletBootstrap {
     }
     try {
       await this.client.invoke(new Api.messages.DeleteMessages({ id: [message.id], revoke: true }));
-    } catch {}
+    } catch {
+      /* Still consume this private reply if Telegram refuses deletion. */
+    }
     return true;
   }
   private async password(

@@ -1,5 +1,5 @@
 import type { TelegramConfig, Config } from "../config/schema.js";
-import type { AgentRuntime } from "../agent/runtime.js";
+import type { AgentRuntime, AgentResponse, ProcessMessageOptions } from "../agent/runtime.js";
 import type { ITelegramBridge } from "./bridge-interface.js";
 import { type TelegramMessage } from "./bridge.js";
 import { MessageStore, ChatStore, UserStore } from "../memory/feed/index.js";
@@ -403,7 +403,7 @@ export class MessageHandler {
   async handleMessage(message: TelegramMessage): Promise<void> {
     const dedupKey = `${message.chatId}:${message.id}`;
 
-    // 0. Dedup — GramJS may fire the same event multiple times via different MTProto update channels
+    // Dedup — GramJS may fire the same event multiple times via different MTProto update channels
     if (this.recentMessageIds.has(dedupKey)) {
       return;
     }
@@ -419,10 +419,10 @@ export class MessageHandler {
       `📨 [Handler] Received ${msgType} message ${message.id} from ${message.senderId} (mentions: ${message.mentionsMe})`
     );
 
-    // 1. Store incoming message to feed FIRST (even if we won't respond)
+    // Store incoming message to feed FIRST (even if we won't respond)
     await this.storeTelegramMessage(message, false);
 
-    // 1b. Fire plugin onMessage hooks (fire-and-forget, errors caught per plugin)
+    // Fire plugin onMessage hooks (fire-and-forget, errors caught per plugin)
     if (this.pluginMessageHooks.length > 0) {
       const event: PluginMessageEvent = {
         chatId: message.chatId,
@@ -444,7 +444,7 @@ export class MessageHandler {
       }
     }
 
-    // 2. Analyze context (before locking)
+    // Analyze context (before locking)
     const context = this.analyzeMessage(message);
 
     // For groups: track pending messages even if we won't respond
@@ -465,7 +465,7 @@ export class MessageHandler {
       return;
     }
 
-    // 3. Check rate limits
+    // Check rate limits
     if (!this.rateLimiter.canSendMessage()) {
       log.debug("Rate limit reached, skipping message");
       return;
@@ -476,266 +476,258 @@ export class MessageHandler {
       return;
     }
 
-    // Enqueue for serial processing — messages wait their turn per chat
     await this.chatQueue.enqueue(message.chatId, async () => {
       try {
-        // Re-check offset after queue wait to prevent duplicate processing
-        // (GramJS may fire duplicate NewMessage events during reconnection).
-        if (this.bridge.requiresOffsetDedup()) {
-          const postQueueOffset = readOffset(message.chatId) ?? 0;
-          if (message.id <= postQueueOffset) {
-            log.debug(`Skipping message ${message.id} (already processed after queue wait)`);
-            return;
-          }
-        }
-
-        // 4. Persistent typing simulation if enabled
-        let typingInterval: ReturnType<typeof setInterval> | undefined;
-        if (this.config.typing_simulation) {
-          const showTyping = () => {
-            void this.bridge.setTyping(message.chatId).catch((err) => {
-              log.debug({ err }, "Typing indicator unavailable");
-            });
-          };
-          showTyping();
-          typingInterval = setInterval(showTyping, TYPING_REFRESH_MS);
-        }
-
-        try {
-          // 5. Get pending history for groups (if any)
-          let pendingContext: string | null = null;
-          if (message.isGroup) {
-            pendingContext = this.pendingHistory.getAndClearPending(message.chatId);
-          }
-
-          // 5b. Resolve reply context (only for messages we're responding to)
-          let replyContext: { text: string; senderName?: string; isAgent?: boolean } | undefined;
-          if (message.replyToId && message._rawMessage) {
-            const raw = await this.bridge.fetchReplyContext(message._rawMessage);
-            if (raw?.text) {
-              replyContext = { text: raw.text, senderName: raw.senderName, isAgent: raw.isAgent };
-            }
-          }
-
-          // 5c. Auto-transcribe voice/audio messages
-          let transcriptionText: string | null = null;
-          if (message.mediaType === "voice" || message.mediaType === "audio") {
-            try {
-              const transcribeResult = await transcribeAudio(
-                this.bridge,
-                message.chatId,
-                message.id
-              );
-              if (transcribeResult.text) {
-                transcriptionText = transcribeResult.text;
-                log.info(
-                  { messageId: message.id, transcriptLength: transcriptionText.length },
-                  "Voice message auto-transcribed"
-                );
-              }
-            } catch (innerError) {
-              log.warn(
-                { err: innerError },
-                `Failed to auto-transcribe voice message ${message.id}`
-              );
-            }
-          }
-
-          // 6. Build tool context
-          const toolContext: Omit<ToolContext, "chatId" | "isGroup"> = {
-            bridge: this.bridge,
-            db: this.db,
-            senderId: message.senderId,
-            config: this.fullConfig,
-            telegramChatType: message.isChannel ? "channel" : message.isGroup ? "group" : "dm",
-          };
-
-          // 7. Get response from agent (with tools)
-          const userName =
-            message.senderFirstName || message.senderUsername || `user:${message.senderId}`;
-          // Inject transcription into message text if available
-          const effectiveText = transcriptionText
-            ? `🎤 (voice): ${transcriptionText}${message.text ? `\n${message.text}` : ""}`
-            : message.text;
-          const streamMode = this.fullConfig?.telegram?.stream_mode ?? "all";
-          const streamToChat =
-            this.bridge.streamResponse && streamMode !== "off"
-              ? {
-                  chatId: message.chatId,
-                  bridge: this.bridge,
-                  mode: streamMode as "all" | "replace" | "off",
-                }
-              : undefined;
-
-          let response: Awaited<ReturnType<AgentRuntime["processMessage"]>>;
-          try {
-            response = await this.agent.processMessage({
-              chatId: message.chatId,
-              userMessage: effectiveText,
-              userName,
-              timestamp: message.timestamp.getTime(),
-              isGroup: message.isGroup,
-              pendingContext,
-              toolContext,
-              senderUsername: message.senderUsername,
-              senderRank: message.senderRank,
-              hasMedia: message.hasMedia,
-              mediaType: message.mediaType,
-              messageId: message.id,
-              replyContext,
-              streamToChat,
-            });
-          } catch (error) {
-            log.error({ err: error }, "Agent provider request failed");
-
-            try {
-              await this.bridge.sendMessage({
-                chatId: message.chatId,
-                text: providerFailureReply(error),
-                replyToId: message.id,
-              });
-
-              if (this.bridge.requiresOffsetDedup()) {
-                writeOffset(message.id, message.chatId);
-              }
-            } catch (notificationError) {
-              log.error({ err: notificationError }, "Failed to send provider error notification");
-            }
-
-            return;
-          }
-
-          // Suppress only an identical text that was confirmed delivered to this
-          // chat. Cross-chat sends, failed sends, and distinct confirmations must
-          // still produce a response to the requester.
-          const responseAlreadyDelivered = deliveredTelegramText(
-            response.toolCalls,
-            message.chatId,
-            response.content
-          );
-          const deliveredStructuredMessage = deliveredTelegramStructuredMessage(
-            response.toolCalls,
-            message.chatId
-          );
-
-          if (deliveredStructuredMessage) {
-            // A structured send is the response itself. Never append the
-            // model's final acknowledgement as a separate Telegram message.
-            const deliveryData =
-              deliveredStructuredMessage.result?.data &&
-              typeof deliveredStructuredMessage.result.data === "object"
-                ? (deliveredStructuredMessage.result.data as Record<string, unknown>)
-                : {};
-            const richText =
-              typeof deliveryData.renderedText === "string" ? deliveryData.renderedText : "";
-            const deliveredMessageId = deliveredTelegramMessageIdFromCall(
-              deliveredStructuredMessage
-            );
-            const mediaType =
-              deliveryData.mediaType === "photo" ||
-              deliveryData.mediaType === "video" ||
-              deliveryData.mediaType === "audio" ||
-              deliveryData.mediaType === "document"
-                ? deliveryData.mediaType
-                : undefined;
-
-            await this.storeTelegramMessage(
-              {
-                id: deliveredMessageId ?? `tool:${message.id}:${randomUUID()}`,
-                chatId: message.chatId,
-                senderId: this.ownUserId ? parseInt(this.ownUserId, 10) : 0,
-                text: richText,
-                isGroup: message.isGroup,
-                isChannel: message.isChannel,
-                isBot: false,
-                mentionsMe: false,
-                timestamp: new Date(),
-                hasMedia: deliveryData.hasMedia === true,
-                mediaType,
-              },
-              true
-            );
-          } else if (isSilentReply(response.content)) {
-            log.debug("Silent reply suppressed");
-          } else if (response.streamed) {
-            log.debug("Response already streamed to chat");
-          } else if (
-            !responseAlreadyDelivered &&
-            response.content &&
-            response.content.trim().length > 0
-          ) {
-            // Agent returned text but didn't use the send tool - send it manually
-            const limit = Math.max(1, Math.floor(this.config.max_message_length));
-            const useBotSplitter =
-              this.bridge.getMode() === "bot" && limit >= TELEGRAM_MAX_MESSAGE_LENGTH;
-            for (const responseText of useBotSplitter
-              ? [response.content]
-              : splitReply(response.content, limit)) {
-              const sentMessage = await this.bridge.sendMessage({
-                chatId: message.chatId,
-                text: responseText,
-                replyToId: message.id,
-              });
-
-              // Store agent's response to feed
-              await this.storeTelegramMessage(
-                {
-                  id: sentMessage.id,
-                  chatId: message.chatId,
-                  senderId: this.ownUserId ? parseInt(this.ownUserId, 10) : 0,
-                  text: responseText,
-                  isGroup: message.isGroup,
-                  isChannel: message.isChannel,
-                  isBot: false,
-                  mentionsMe: false,
-                  timestamp: new Date(sentMessage.date * 1000),
-                  hasMedia: false,
-                },
-                true
-              );
-            }
-          } else if (
-            responseAlreadyDelivered &&
-            response.content &&
-            response.content.trim().length > 0 &&
-            !isSilentReply(response.content)
-          ) {
-            // Tool already sent the message to Telegram — store in feed for conversation history
-            const deliveredMessageId = deliveredTelegramMessageId(
-              response.toolCalls,
-              message.chatId,
-              response.content
-            );
-            await this.storeTelegramMessage(
-              {
-                id: deliveredMessageId ?? `tool:${message.id}:${randomUUID()}`,
-                chatId: message.chatId,
-                senderId: this.ownUserId ? parseInt(this.ownUserId, 10) : 0,
-                text: response.content,
-                isGroup: message.isGroup,
-                isChannel: message.isChannel,
-                isBot: false,
-                mentionsMe: false,
-                timestamp: new Date(),
-                hasMedia: false,
-              },
-              true
-            );
-          }
-
-          // Mark as processed AFTER successful handling (prevents message loss on crash).
-          if (this.bridge.requiresOffsetDedup()) {
-            writeOffset(message.id, message.chatId);
-          }
-        } finally {
-          if (typingInterval) clearInterval(typingInterval);
-        }
-
-        log.debug(`Processed message ${message.id} in chat ${message.chatId}`);
+        await this.processQueuedMessage(message);
       } catch (error) {
         log.error({ err: error }, "Error handling message");
       }
     });
+  }
+
+  private async processQueuedMessage(message: TelegramMessage): Promise<void> {
+    // GramJS can replay a message while the first copy is still queued.
+    if (this.bridge.requiresOffsetDedup() && message.id <= (readOffset(message.chatId) ?? 0))
+      return;
+
+    const typing = this.startTyping(message);
+    try {
+      const request = await this.prepareMessage(message);
+      let response: AgentResponse;
+      try {
+        response = await this.agent.processMessage(request);
+      } catch (error) {
+        await this.notifyProviderFailure(message, error);
+        return;
+      }
+      await this.deliverResponse(message, response);
+      if (this.bridge.requiresOffsetDedup()) writeOffset(message.id, message.chatId);
+      log.debug(`Processed message ${message.id} in chat ${message.chatId}`);
+    } finally {
+      if (typing) clearInterval(typing);
+    }
+  }
+
+  private startTyping(message: TelegramMessage) {
+    // Persistent typing simulation if enabled
+    let typingInterval: ReturnType<typeof setInterval> | undefined;
+    if (this.config.typing_simulation) {
+      const showTyping = () => {
+        void this.bridge.setTyping(message.chatId).catch((err) => {
+          log.debug({ err }, "Typing indicator unavailable");
+        });
+      };
+      showTyping();
+      typingInterval = setInterval(showTyping, TYPING_REFRESH_MS);
+    }
+
+    return typingInterval;
+  }
+
+  private async prepareMessage(message: TelegramMessage): Promise<ProcessMessageOptions> {
+    // Get pending history for groups (if any)
+    let pendingContext: string | null = null;
+    if (message.isGroup) {
+      pendingContext = this.pendingHistory.getAndClearPending(message.chatId);
+    }
+
+    // Resolve reply context (only for messages we're responding to)
+    let replyContext: { text: string; senderName?: string; isAgent?: boolean } | undefined;
+    if (message.replyToId && message._rawMessage) {
+      const raw = await this.bridge.fetchReplyContext(message._rawMessage);
+      if (raw?.text) {
+        replyContext = { text: raw.text, senderName: raw.senderName, isAgent: raw.isAgent };
+      }
+    }
+
+    // Auto-transcribe voice/audio messages
+    let transcriptionText: string | null = null;
+    if (message.mediaType === "voice" || message.mediaType === "audio") {
+      try {
+        const transcribeResult = await transcribeAudio(this.bridge, message.chatId, message.id);
+        if (transcribeResult.text) {
+          transcriptionText = transcribeResult.text;
+          log.info(
+            { messageId: message.id, transcriptLength: transcriptionText.length },
+            "Voice message auto-transcribed"
+          );
+        }
+      } catch (innerError) {
+        log.warn({ err: innerError }, `Failed to auto-transcribe voice message ${message.id}`);
+      }
+    }
+
+    // Build tool context
+    const toolContext: Omit<ToolContext, "chatId" | "isGroup"> = {
+      bridge: this.bridge,
+      db: this.db,
+      senderId: message.senderId,
+      config: this.fullConfig,
+      telegramChatType: message.isChannel ? "channel" : message.isGroup ? "group" : "dm",
+    };
+
+    // Get response from agent (with tools)
+    const userName =
+      message.senderFirstName || message.senderUsername || `user:${message.senderId}`;
+    // Inject transcription into message text if available
+    const effectiveText = transcriptionText
+      ? `🎤 (voice): ${transcriptionText}${message.text ? `\n${message.text}` : ""}`
+      : message.text;
+    const streamMode = this.fullConfig?.telegram?.stream_mode ?? "all";
+    const streamToChat =
+      this.bridge.streamResponse && streamMode !== "off"
+        ? {
+            chatId: message.chatId,
+            bridge: this.bridge,
+            mode: streamMode as "all" | "replace" | "off",
+          }
+        : undefined;
+
+    return {
+      chatId: message.chatId,
+      userMessage: effectiveText,
+      userName,
+      timestamp: message.timestamp.getTime(),
+      isGroup: message.isGroup,
+      pendingContext,
+      toolContext,
+      senderUsername: message.senderUsername,
+      senderRank: message.senderRank,
+      hasMedia: message.hasMedia,
+      mediaType: message.mediaType,
+      messageId: message.id,
+      replyContext,
+      streamToChat,
+    };
+  }
+
+  private async notifyProviderFailure(message: TelegramMessage, error: unknown) {
+    log.error({ err: error }, "Agent provider request failed");
+
+    try {
+      await this.bridge.sendMessage({
+        chatId: message.chatId,
+        text: providerFailureReply(error),
+        replyToId: message.id,
+      });
+
+      if (this.bridge.requiresOffsetDedup()) {
+        writeOffset(message.id, message.chatId);
+      }
+    } catch (notificationError) {
+      log.error({ err: notificationError }, "Failed to send provider error notification");
+    }
+  }
+
+  private async deliverResponse(message: TelegramMessage, response: AgentResponse) {
+    const outgoing = {
+      chatId: message.chatId,
+      senderId: this.ownUserId ? parseInt(this.ownUserId, 10) : 0,
+      isGroup: message.isGroup,
+      isChannel: message.isChannel,
+      isBot: false,
+      mentionsMe: false,
+    };
+    // Suppress only an identical text that was confirmed delivered to this
+    // chat. Cross-chat sends, failed sends, and distinct confirmations must
+    // still produce a response to the requester.
+    const responseAlreadyDelivered = deliveredTelegramText(
+      response.toolCalls,
+      message.chatId,
+      response.content
+    );
+    const deliveredStructuredMessage = deliveredTelegramStructuredMessage(
+      response.toolCalls,
+      message.chatId
+    );
+
+    if (deliveredStructuredMessage) {
+      // A structured send is the response itself. Never append the
+      // model's final acknowledgement as a separate Telegram message.
+      const deliveryData =
+        deliveredStructuredMessage.result?.data &&
+        typeof deliveredStructuredMessage.result.data === "object"
+          ? (deliveredStructuredMessage.result.data as Record<string, unknown>)
+          : {};
+      const richText =
+        typeof deliveryData.renderedText === "string" ? deliveryData.renderedText : "";
+      const deliveredMessageId = deliveredTelegramMessageIdFromCall(deliveredStructuredMessage);
+      const mediaType =
+        deliveryData.mediaType === "photo" ||
+        deliveryData.mediaType === "video" ||
+        deliveryData.mediaType === "audio" ||
+        deliveryData.mediaType === "document"
+          ? deliveryData.mediaType
+          : undefined;
+
+      await this.storeTelegramMessage(
+        {
+          id: deliveredMessageId ?? `tool:${message.id}:${randomUUID()}`,
+          ...outgoing,
+          text: richText,
+          timestamp: new Date(),
+          hasMedia: deliveryData.hasMedia === true,
+          mediaType,
+        },
+        true
+      );
+    } else if (isSilentReply(response.content)) {
+      log.debug("Silent reply suppressed");
+    } else if (response.streamed) {
+      log.debug("Response already streamed to chat");
+    } else if (
+      !responseAlreadyDelivered &&
+      response.content &&
+      response.content.trim().length > 0
+    ) {
+      // Agent returned text but didn't use the send tool - send it manually
+      const limit = Math.max(1, Math.floor(this.config.max_message_length));
+      const useBotSplitter =
+        this.bridge.getMode() === "bot" && limit >= TELEGRAM_MAX_MESSAGE_LENGTH;
+      for (const responseText of useBotSplitter
+        ? [response.content]
+        : splitReply(response.content, limit)) {
+        const sentMessage = await this.bridge.sendMessage({
+          chatId: message.chatId,
+          text: responseText,
+          replyToId: message.id,
+        });
+
+        // Store agent's response to feed
+        await this.storeTelegramMessage(
+          {
+            id: sentMessage.id,
+            ...outgoing,
+            text: responseText,
+            timestamp: new Date(sentMessage.date * 1000),
+            hasMedia: false,
+          },
+          true
+        );
+      }
+    } else if (
+      responseAlreadyDelivered &&
+      response.content &&
+      response.content.trim().length > 0 &&
+      !isSilentReply(response.content)
+    ) {
+      // Tool already sent the message to Telegram — store in feed for conversation history
+      const deliveredMessageId = deliveredTelegramMessageId(
+        response.toolCalls,
+        message.chatId,
+        response.content
+      );
+      await this.storeTelegramMessage(
+        {
+          id: deliveredMessageId ?? `tool:${message.id}:${randomUUID()}`,
+          ...outgoing,
+          text: response.content,
+          timestamp: new Date(),
+          hasMedia: false,
+        },
+        true
+      );
+    }
   }
 
   /**
@@ -746,7 +738,7 @@ export class MessageHandler {
     isFromAgent: boolean
   ): Promise<void> {
     try {
-      // 1. Upsert chat
+      // Upsert chat
       this.chatStore.upsertChat({
         id: message.chatId,
         type: message.isChannel ? "channel" : message.isGroup ? "group" : "dm",
@@ -754,7 +746,7 @@ export class MessageHandler {
         lastMessageAt: message.timestamp,
       });
 
-      // 2. Upsert user (sender)
+      // Upsert user (sender)
       if (!isFromAgent && message.senderId) {
         this.userStore.upsertUser({
           id: message.senderId.toString(),
@@ -764,7 +756,7 @@ export class MessageHandler {
         this.userStore.incrementMessageCount(message.senderId.toString());
       }
 
-      // 3. Store message
+      // Store message
       await this.messageStore.storeMessage({
         id: message.id.toString(),
         chatId: message.chatId,

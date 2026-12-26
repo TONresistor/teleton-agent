@@ -1,3 +1,4 @@
+import { parseScheduleDate } from "./schedule-date.js";
 import { Type, type Static } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import { getRecurringTaskStore } from "../../../../memory/agent/recurring-tasks.js";
@@ -51,9 +52,7 @@ export const telegramManageScheduledTasksTool: Tool = {
 };
 
 function epoch(value: string): number {
-  if (!/(Z|[+-]\d\d:\d\d)$/i.test(value) || !Number.isFinite(Date.parse(value)))
-    throw new Error("Use an ISO 8601 timestamp with a time zone offset.");
-  return Math.ceil(Date.parse(value) / 1000);
+  return Math.ceil(parseScheduleDate(value) / 1000);
 }
 
 export const telegramManageScheduledTasksExecutor: ToolExecutor<Static<typeof parameters>> = async (

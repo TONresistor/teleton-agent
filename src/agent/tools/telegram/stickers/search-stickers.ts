@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { Type } from "@sinclair/typebox";
 import { Api } from "telegram";
 import type { Tool, ToolExecutor, ToolResult } from "../../types.js";
@@ -66,7 +65,7 @@ export const telegramSearchStickersExecutor: ToolExecutor<SearchStickersParams> 
       };
     }
 
-    const sets = result.sets.slice(0, limit).map((set: any) => ({
+    const sets = result.sets.slice(0, limit).map((set) => ({
       shortName: set.set.shortName,
       title: set.set.title,
       count: set.set.count,

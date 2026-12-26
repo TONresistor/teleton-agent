@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { Type } from "@sinclair/typebox";
 import type { Tool, ToolExecutor, ToolResult } from "../../types.js";
 import { getErrorMessage } from "../../../../utils/errors.js";
@@ -68,7 +67,7 @@ export const telegramGetDialogsExecutor: ToolExecutor<GetDialogsParams> = async 
 
     // Format dialogs
     let formattedDialogs = await Promise.all(
-      dialogs.map(async (dialog: any) => ({
+      dialogs.map(async (dialog) => ({
         id: dialog.id?.toString() || null,
         title: dialog.title || "Unknown",
         type: dialog.isChannel ? "channel" : dialog.isGroup ? "group" : "dm",
@@ -86,15 +85,12 @@ export const telegramGetDialogsExecutor: ToolExecutor<GetDialogsParams> = async 
 
     // Filter unread only if requested
     if (unreadOnly) {
-      formattedDialogs = formattedDialogs.filter((d: any) => d.unreadCount > 0);
+      formattedDialogs = formattedDialogs.filter((d) => d.unreadCount > 0);
     }
 
     // Calculate summary stats
-    const totalUnread = formattedDialogs.reduce((sum: any, d: any) => sum + d.unreadCount, 0);
-    const totalMentions = formattedDialogs.reduce(
-      (sum: any, d: any) => sum + d.unreadMentionsCount,
-      0
-    );
+    const totalUnread = formattedDialogs.reduce((sum, d) => sum + d.unreadCount, 0);
+    const totalMentions = formattedDialogs.reduce((sum, d) => sum + d.unreadMentionsCount, 0);
 
     return {
       success: true,

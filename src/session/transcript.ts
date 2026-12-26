@@ -254,7 +254,9 @@ export function cleanupOldTranscripts(maxAgeDays: number = 30): number {
           unlinkSync(filePath);
           deleted++;
         }
-      } catch {}
+      } catch (error) {
+        log.debug({ err: error }, "Could not remove expired transcript");
+      }
     }
   } catch (error) {
     log.error({ err: error }, "Failed to cleanup old transcripts");

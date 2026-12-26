@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { Type } from "@sinclair/typebox";
 import type { Tool, ToolExecutor, ToolResult } from "../../types.js";
 import { Api } from "telegram";
@@ -66,7 +65,7 @@ export const telegramGetCommonChatsExecutor: ToolExecutor<GetCommonChatsParams> 
     );
 
     // Parse common chats
-    const commonChats = result.chats.map((chat: any) => {
+    const commonChats = result.chats.map((chat) => {
       const isChannel = chat.className === "Channel";
       const chan = isChannel ? (chat as Api.Channel) : undefined;
       return {

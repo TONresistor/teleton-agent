@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { Type } from "@sinclair/typebox";
 import { Api } from "telegram";
 import type { Tool, ToolExecutor, ToolResult } from "../../types.js";
@@ -67,7 +66,7 @@ export const telegramGetStarsTransactionsExecutor: ToolExecutor<GetTransactionsP
       })
     );
 
-    const transactions = (result.history || []).map((tx: any) => ({
+    const transactions = (result.history || []).map((tx) => ({
       id: tx.id,
       stars: tx.amount?.amount?.toString(),
       date: tx.date,

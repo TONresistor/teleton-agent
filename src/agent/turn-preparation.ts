@@ -54,6 +54,111 @@ export interface TurnPreparationDependencies {
   getMemoryStats(): { totalMessages: number; totalChats: number; knowledgeChunks: number };
 }
 
+async function prepareSession(
+  sessionKey: string,
+  chatId: string,
+  deps: TurnPreparationDependencies
+) {
+  let session = getOrCreateSession(sessionKey);
+
+  const resetPolicy = deps.config.agent.session_reset_policy;
+  if (shouldResetSession(session, resetPolicy)) {
+    log.info(`Auto-resetting session based on policy`);
+
+    // Hook: session:end (before reset)
+    if (deps.hookRunner) {
+      await deps.hookRunner.runObservingHook("session:end", {
+        sessionId: session.sessionId,
+        chatId,
+        messageCount: session.messageCount,
+      });
+    }
+
+    if (transcriptExists(session.sessionId)) {
+      try {
+        log.info(`Saving memory before daily reset...`);
+        const oldContext = loadContextFromTranscript(session.sessionId);
+
+        await saveSessionMemory({
+          oldSessionId: session.sessionId,
+          newSessionId: "pending",
+          context: oldContext,
+          chatId,
+          apiKey: getEffectiveApiKey(deps.config.agent.provider, deps.config.agent.api_key),
+          provider: deps.config.agent.provider as SupportedProvider,
+          utilityModel: deps.config.agent.utility_model,
+          baseUrl: deps.config.agent.base_url,
+        });
+
+        log.info(`Memory saved before reset`);
+      } catch (error) {
+        log.warn({ err: error }, `Failed to save memory before reset`);
+      }
+    }
+
+    session = resetSessionWithPolicy(sessionKey);
+    clearMemorySnapshot(); // New session will capture a fresh snapshot
+  }
+
+  const context: Context = loadContextFromTranscript(session.sessionId);
+  const isNewSession = context.messages.length === 0;
+  if (!isNewSession) {
+    log.info(`Loading existing session: ${session.sessionId}`);
+  } else {
+    log.info(`Starting new session: ${session.sessionId}`);
+    captureMemorySnapshot();
+  }
+
+  return { session, context };
+}
+
+async function beforePrompt(
+  runner: HookRunner | undefined,
+  chatId: string,
+  sessionId: string,
+  isGroup: boolean
+) {
+  if (!runner) return "";
+  const promptEvent: BeforePromptBuildEvent = {
+    chatId,
+    sessionId,
+    isGroup,
+    additionalContext: "",
+  };
+  await runner.runModifyingHook("prompt:before", promptEvent);
+  return sanitizeForContext(promptEvent.additionalContext);
+}
+
+function formatRetrievedContext(
+  dbContext: Awaited<ReturnType<ContextBuilder["buildContext"]>> | null
+) {
+  let relevantContext = "";
+  if (dbContext) {
+    const contextParts: string[] = [];
+
+    if (dbContext.relevantKnowledge.length > 0) {
+      const sanitizedKnowledge = dbContext.relevantKnowledge.map((chunk) =>
+        sanitizeForContext(chunk)
+      );
+      contextParts.push(`[Relevant knowledge from memory]\n${sanitizedKnowledge.join("\n---\n")}`);
+    }
+
+    if (dbContext.relevantFeed.length > 0) {
+      const sanitizedFeed = dbContext.relevantFeed.map((msg) => sanitizeForContext(msg));
+      contextParts.push(`[Relevant messages from Telegram feed]\n${sanitizedFeed.join("\n")}`);
+    }
+
+    if (contextParts.length > 0) {
+      relevantContext = contextParts.join("\n\n");
+      log.debug(
+        `🔍 Found ${dbContext.relevantKnowledge.length} knowledge chunks, ${dbContext.relevantFeed.length} feed messages`
+      );
+    }
+  }
+
+  return relevantContext;
+}
+
 export async function prepareTurn(
   opts: ProcessMessageOptions,
   processStartTime: number,
@@ -135,56 +240,8 @@ export async function prepareTurn(
   }
 
   const sessionKey = opts.sessionKey ?? chatId;
-  let session = getOrCreateSession(sessionKey);
   const now = timestamp ?? Date.now();
-
-  const resetPolicy = deps.config.agent.session_reset_policy;
-  if (shouldResetSession(session, resetPolicy)) {
-    log.info(`Auto-resetting session based on policy`);
-
-    // Hook: session:end (before reset)
-    if (deps.hookRunner) {
-      await deps.hookRunner.runObservingHook("session:end", {
-        sessionId: session.sessionId,
-        chatId,
-        messageCount: session.messageCount,
-      });
-    }
-
-    if (transcriptExists(session.sessionId)) {
-      try {
-        log.info(`Saving memory before daily reset...`);
-        const oldContext = loadContextFromTranscript(session.sessionId);
-
-        await saveSessionMemory({
-          oldSessionId: session.sessionId,
-          newSessionId: "pending",
-          context: oldContext,
-          chatId,
-          apiKey: getEffectiveApiKey(deps.config.agent.provider, deps.config.agent.api_key),
-          provider: deps.config.agent.provider as SupportedProvider,
-          utilityModel: deps.config.agent.utility_model,
-          baseUrl: deps.config.agent.base_url,
-        });
-
-        log.info(`Memory saved before reset`);
-      } catch (error) {
-        log.warn({ err: error }, `Failed to save memory before reset`);
-      }
-    }
-
-    session = resetSessionWithPolicy(sessionKey);
-    clearMemorySnapshot(); // New session will capture a fresh snapshot
-  }
-
-  let context: Context = loadContextFromTranscript(session.sessionId);
-  const isNewSession = context.messages.length === 0;
-  if (!isNewSession) {
-    log.info(`Loading existing session: ${session.sessionId}`);
-  } else {
-    log.info(`Starting new session: ${session.sessionId}`);
-    captureMemorySnapshot();
-  }
+  let { session, context } = await prepareSession(sessionKey, chatId, deps);
 
   // Hook: session:start — fire concurrently with message formatting + embedding
   const sessionStartPromise = deps.hookRunner
@@ -192,7 +249,7 @@ export async function prepareTurn(
         .runObservingHook("session:start", {
           sessionId: session.sessionId,
           chatId,
-          isResume: !isNewSession,
+          isResume: context.messages.length > 0,
         })
         .catch((err) => log.warn({ err }, "session:start hook failed"))
     : undefined;
@@ -230,7 +287,6 @@ export async function prepareTurn(
     "Telegram message received"
   );
 
-  let relevantContext = "";
   const isNonTrivial = !isTrivialMessage(effectiveMessage);
   const isAdmin =
     toolContext?.senderId !== undefined &&
@@ -272,48 +328,18 @@ export async function prepareTurn(
           })
       : Promise.resolve(null);
 
-  const promptBeforePromise = deps.hookRunner
-    ? (async () => {
-        const promptEvent: BeforePromptBuildEvent = {
-          chatId,
-          sessionId: session.sessionId,
-          isGroup: effectiveIsGroup,
-          additionalContext: "",
-        };
-        // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- guarded by ternary
-        await deps.hookRunner!.runModifyingHook("prompt:before", promptEvent);
-        return sanitizeForContext(promptEvent.additionalContext);
-      })()
-    : Promise.resolve("");
-
+  const promptBeforePromise = beforePrompt(
+    deps.hookRunner,
+    chatId,
+    session.sessionId,
+    effectiveIsGroup
+  );
   const [dbContext, hookAdditionalContext] = await Promise.all([
     contextPromise,
     promptBeforePromise,
   ]);
 
-  if (dbContext) {
-    const contextParts: string[] = [];
-
-    if (dbContext.relevantKnowledge.length > 0) {
-      const sanitizedKnowledge = dbContext.relevantKnowledge.map((chunk) =>
-        sanitizeForContext(chunk)
-      );
-      contextParts.push(`[Relevant knowledge from memory]\n${sanitizedKnowledge.join("\n---\n")}`);
-    }
-
-    if (dbContext.relevantFeed.length > 0) {
-      const sanitizedFeed = dbContext.relevantFeed.map((msg) => sanitizeForContext(msg));
-      contextParts.push(`[Relevant messages from Telegram feed]\n${sanitizedFeed.join("\n")}`);
-    }
-
-    if (contextParts.length > 0) {
-      relevantContext = contextParts.join("\n\n");
-      log.debug(
-        `🔍 Found ${dbContext.relevantKnowledge.length} knowledge chunks, ${dbContext.relevantFeed.length} feed messages`
-      );
-    }
-  }
-
+  const relevantContext = formatRetrievedContext(dbContext);
   const memoryStats = deps.getMemoryStats();
   const statsContext = `[Memory Status: ${memoryStats.totalMessages} messages across ${memoryStats.totalChats} chats, ${memoryStats.knowledgeChunks} knowledge chunks]`;
 

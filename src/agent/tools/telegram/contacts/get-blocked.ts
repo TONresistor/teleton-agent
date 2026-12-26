@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { Type } from "@sinclair/typebox";
 import type { Tool, ToolExecutor, ToolResult } from "../../types.js";
 import { Api } from "telegram";
@@ -56,7 +55,7 @@ export const telegramGetBlockedExecutor: ToolExecutor<GetBlockedParams> = async 
     );
 
     // Parse blocked users
-    const blockedUsers = result.users.map((user: any) => {
+    const blockedUsers = result.users.map((user) => {
       const isUser = user.className === "User";
       const u = isUser ? (user as Api.User) : undefined;
       return {

@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { Type } from "@sinclair/typebox";
 import { Api } from "telegram";
 import type { Tool, ToolExecutor, ToolResult } from "../../types.js";
@@ -61,7 +60,7 @@ export const telegramCheckUsernameExecutor: ToolExecutor<CheckUsernameParams> = 
       // Determine entity type and extract info
       let entityType: string | null = null;
 
-      let entityInfo: Record<string, any> = {};
+      let entityInfo: Record<string, unknown> = {};
 
       if (result.users && result.users.length > 0) {
         const user = result.users[0] as Api.User;

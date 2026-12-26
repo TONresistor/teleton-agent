@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { Type } from "@sinclair/typebox";
 import { Api } from "telegram";
 import type { Tool, ToolExecutor, ToolResult } from "../../types.js";
@@ -123,8 +122,8 @@ export const telegramGetAvailableGiftsExecutor: ToolExecutor<GetAvailableGiftsPa
 
     // Map all gifts (catalog only contains StarGift, not StarGiftUnique)
     let gifts: CatalogGiftSummary[] = (result.gifts || [])
-      .filter((g: any): g is Api.StarGift => g.className === "StarGift")
-      .map((gift: any) => ({
+      .filter((g): g is Api.StarGift => g.className === "StarGift")
+      .map((gift) => ({
         id: gift.id?.toString(),
         title: gift.title || null,
         stars: Number(gift.stars?.toString() || "0"),

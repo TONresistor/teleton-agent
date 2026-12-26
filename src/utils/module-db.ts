@@ -46,7 +46,9 @@ export function openModuleDb(path: string): Database.Database {
   const db = new Database(path);
   try {
     chmodSync(path, 0o600);
-  } catch {}
+  } catch (error) {
+    log.warn({ err: error }, "Could not set module database file permissions");
+  }
   db.pragma("journal_mode = WAL");
   return db;
 }
@@ -135,7 +137,9 @@ export function migrateFromMainDb(moduleDb: Database.Database, tables: string[])
     log.warn({ err: error }, `Migration from memory.db failed`);
     try {
       moduleDb.exec(`DETACH DATABASE main_db`);
-    } catch {}
+    } catch {
+      /* ATTACH may have failed before the migration began. */
+    }
   }
 
   return totalMigrated;

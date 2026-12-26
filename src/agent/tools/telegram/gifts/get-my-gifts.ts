@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { Type } from "@sinclair/typebox";
 import { Api } from "telegram";
 import type { Tool, ToolExecutor, ToolResult } from "../../types.js";
@@ -215,7 +214,7 @@ export const telegramGetMyGiftsExecutor: ToolExecutor<GetMyGiftsParams> = async 
       })
     );
 
-    const gifts: CompactGift[] = (result.gifts || []).map((savedGift: any) => {
+    const gifts: CompactGift[] = (result.gifts || []).map((savedGift) => {
       const gift = savedGift.gift;
       const isCollectible = gift.className === "StarGiftUnique";
 
@@ -242,14 +241,13 @@ export const telegramGetMyGiftsExecutor: ToolExecutor<GetMyGiftsParams> = async 
         compactGift.slug = gift.slug;
         compactGift.nftLink = `t.me/nft/${gift.slug}`;
         const modelAttr = gift.attributes.find(
-          (a: any): a is Api.StarGiftAttributeModel => a.className === "StarGiftAttributeModel"
+          (a): a is Api.StarGiftAttributeModel => a.className === "StarGiftAttributeModel"
         );
         const patternAttr = gift.attributes.find(
-          (a: any): a is Api.StarGiftAttributePattern => a.className === "StarGiftAttributePattern"
+          (a): a is Api.StarGiftAttributePattern => a.className === "StarGiftAttributePattern"
         );
         const backdropAttr = gift.attributes.find(
-          (a: any): a is Api.StarGiftAttributeBackdrop =>
-            a.className === "StarGiftAttributeBackdrop"
+          (a): a is Api.StarGiftAttributeBackdrop => a.className === "StarGiftAttributeBackdrop"
         );
         compactGift.model = extractAttrSummary(modelAttr);
         compactGift.pattern = extractAttrSummary(patternAttr);

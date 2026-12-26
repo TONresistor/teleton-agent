@@ -1,6 +1,7 @@
+import { parseScheduleDate } from "./schedule-date.js";
 import { Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import type { Tool, ToolExecutor, ToolResult } from "../../types.js";
+import type { Tool, ToolExecutor, ToolResult, ToolContext } from "../../types.js";
 import { Api } from "telegram";
 import { randomLong, toLong } from "../../../../utils/gramjs-bigint.js";
 import { MAX_DEPENDENTS_PER_TASK } from "../../../../constants/limits.js";
@@ -115,6 +116,157 @@ For recurring fixed messages, omit payload and put the exact message text in des
   }),
 };
 
+function resolveSchedule({
+  recurrence,
+  scheduleDate,
+  scheduleInSeconds,
+  dependsOn,
+}: CreateScheduledTaskParams): number | undefined {
+  if (recurrence !== undefined) {
+    if (!Value.Check(recurrenceSchema, recurrence))
+      throw new Error(
+        "Invalid recurrence. Use daily with HH:mm and an IANA timezone, or interval with everySeconds (at least 60)."
+      );
+    if (scheduleDate !== undefined || scheduleInSeconds !== undefined || dependsOn?.length)
+      throw new Error("Use recurrence by itself, without one-off timing or task dependencies.");
+    return;
+  }
+  const now = Math.floor(Date.now() / 1000);
+  if (scheduleInSeconds !== undefined) {
+    if (!Number.isFinite(scheduleInSeconds) || scheduleInSeconds < 1)
+      throw new Error("scheduleInSeconds must be a positive number of seconds");
+    return now + Math.floor(scheduleInSeconds);
+  }
+  if (!scheduleDate) {
+    if (dependsOn?.length) return;
+    throw new Error("Provide recurrence, scheduleInSeconds, scheduleDate, or dependsOn");
+  }
+  const timestamp = /^\d{10}$/.test(scheduleDate)
+    ? Number(scheduleDate)
+    : Math.floor(parseScheduleDate(scheduleDate) / 1000);
+  if (timestamp <= now) throw new Error("Schedule date must be in the future");
+  return timestamp;
+}
+
+function validatePayload(
+  payload: string | undefined,
+  context: ToolContext
+): ToolResult | undefined {
+  if (!payload) return;
+  try {
+    const parsed = JSON.parse(payload);
+    if (!parsed.type || !["tool_call", "agent_task"].includes(parsed.type)) {
+      return {
+        success: false,
+        error: 'Payload must have type "tool_call" or "agent_task"',
+      };
+    }
+
+    // Validate tool_call payload
+    if (parsed.type === "tool_call") {
+      if (!parsed.tool || typeof parsed.tool !== "string") {
+        return {
+          success: false,
+          error: 'tool_call payload requires "tool" field (string)',
+        };
+      }
+      if (parsed.params !== undefined && typeof parsed.params !== "object") {
+        return {
+          success: false,
+          error: 'tool_call payload "params" must be an object',
+        };
+      }
+      if (context.getToolCategory?.(parsed.tool) !== "data-bearing") {
+        return {
+          success: false,
+          error:
+            "Scheduled tool_call requires a registered read-only tool. For fixed recurring messages, put the message text in description and omit payload. Use agent_task for other actions.",
+        };
+      }
+    }
+
+    // Validate agent_task payload
+    if (parsed.type === "agent_task") {
+      if (!parsed.instructions || typeof parsed.instructions !== "string") {
+        return {
+          success: false,
+          error: 'agent_task payload requires "instructions" field (string)',
+        };
+      }
+      if (parsed.instructions.length < 5) {
+        return {
+          success: false,
+          error: "Instructions too short (min 5 characters)",
+        };
+      }
+      if (parsed.context !== undefined && typeof parsed.context !== "object") {
+        return {
+          success: false,
+          error: 'agent_task payload "context" must be an object',
+        };
+      }
+    }
+  } catch {
+    return {
+      success: false,
+      error: "Invalid JSON payload",
+    };
+  }
+}
+
+async function scheduleTelegramMessage(
+  context: ToolContext,
+  taskId: string,
+  description: string,
+  scheduleTimestamp: number
+): Promise<number> {
+  let scheduledMessageId: number | undefined;
+  const gramJsClient = getClient(context.bridge);
+
+  // Get "me" entity for Saved Messages
+  const me = await gramJsClient.getMe();
+
+  const taskMessage = `[TASK:${taskId}] ${description}`;
+
+  const randomId = BigInt.asIntN(64, randomLong());
+  const result = await gramJsClient.invoke(
+    new Api.messages.SendMessage({
+      peer: me,
+      message: taskMessage,
+      scheduleDate: scheduleTimestamp,
+      randomId: toLong(randomId),
+    })
+  );
+
+  const updates =
+    result instanceof Api.Updates || result instanceof Api.UpdatesCombined
+      ? result.updates
+      : result instanceof Api.UpdateShort
+        ? [result.update]
+        : [];
+  if (result instanceof Api.UpdateShortSentMessage) scheduledMessageId = result.id;
+  for (const update of updates) {
+    if (
+      update instanceof Api.UpdateMessageID &&
+      update.randomId?.toString() === randomId.toString()
+    ) {
+      scheduledMessageId = update.id;
+      break;
+    }
+    if (
+      update instanceof Api.UpdateNewScheduledMessage &&
+      update.message instanceof Api.Message &&
+      update.message.message === taskMessage
+    ) {
+      scheduledMessageId = update.message.id;
+    }
+  }
+  if (!scheduledMessageId || scheduledMessageId < 0) {
+    throw new Error("Telegram did not confirm the scheduled message");
+  }
+  return scheduledMessageId;
+}
+
 /**
  * Executor for telegram_create_scheduled_task tool
  */
@@ -123,140 +275,12 @@ export const telegramCreateScheduledTaskExecutor: ToolExecutor<CreateScheduledTa
   context
 ): Promise<ToolResult> => {
   try {
-    const {
-      description,
-      scheduleDate,
-      scheduleInSeconds,
-      recurrence,
-      payload,
-      reason,
-      priority,
-      dependsOn,
-    } = params;
+    const { description, recurrence, payload, reason, priority, dependsOn } = params;
 
-    if (recurrence !== undefined) {
-      if (!Value.Check(recurrenceSchema, recurrence)) {
-        return {
-          success: false,
-          error:
-            "Invalid recurrence. Use daily with HH:mm and an IANA timezone, or interval with everySeconds (at least 60).",
-        };
-      }
-      if (scheduleDate !== undefined || scheduleInSeconds !== undefined || dependsOn?.length) {
-        return {
-          success: false,
-          error: "Use recurrence by itself, without one-off timing or task dependencies.",
-        };
-      }
-    }
+    const scheduleTimestamp = resolveSchedule(params);
 
-    // Validate: scheduleInSeconds, scheduleDate, OR dependsOn must be provided
-    if (
-      recurrence === undefined &&
-      scheduleInSeconds === undefined &&
-      !scheduleDate &&
-      (!dependsOn || dependsOn.length === 0)
-    ) {
-      return {
-        success: false,
-        error: "Provide recurrence, scheduleInSeconds, scheduleDate, or dependsOn",
-      };
-    }
-
-    // Resolve the schedule timestamp. Relative (scheduleInSeconds) is timezone-proof
-    // and takes precedence over the absolute scheduleDate.
-    let scheduleTimestamp: number | undefined;
-    if (scheduleInSeconds !== undefined) {
-      if (!Number.isFinite(scheduleInSeconds) || scheduleInSeconds < 1) {
-        return { success: false, error: "scheduleInSeconds must be a positive number of seconds" };
-      }
-      scheduleTimestamp = Math.floor(Date.now() / 1000) + Math.floor(scheduleInSeconds);
-    } else if (scheduleDate) {
-      const parsedDate = new Date(scheduleDate);
-      if (!isNaN(parsedDate.getTime())) {
-        scheduleTimestamp = Math.floor(parsedDate.getTime() / 1000);
-      } else {
-        scheduleTimestamp = parseInt(scheduleDate, 10);
-        if (isNaN(scheduleTimestamp)) {
-          return {
-            success: false,
-            error: "Invalid scheduleDate format",
-          };
-        }
-      }
-
-      // Validate future date
-      const now = Math.floor(Date.now() / 1000);
-      if (scheduleTimestamp <= now) {
-        return {
-          success: false,
-          error: "Schedule date must be in the future",
-        };
-      }
-    }
-
-    // Validate payload if provided
-    if (payload) {
-      try {
-        const parsed = JSON.parse(payload);
-        if (!parsed.type || !["tool_call", "agent_task"].includes(parsed.type)) {
-          return {
-            success: false,
-            error: 'Payload must have type "tool_call" or "agent_task"',
-          };
-        }
-
-        // Validate tool_call payload
-        if (parsed.type === "tool_call") {
-          if (!parsed.tool || typeof parsed.tool !== "string") {
-            return {
-              success: false,
-              error: 'tool_call payload requires "tool" field (string)',
-            };
-          }
-          if (parsed.params !== undefined && typeof parsed.params !== "object") {
-            return {
-              success: false,
-              error: 'tool_call payload "params" must be an object',
-            };
-          }
-          if (context.getToolCategory?.(parsed.tool) !== "data-bearing") {
-            return {
-              success: false,
-              error:
-                "Scheduled tool_call requires a registered read-only tool. For fixed recurring messages, put the message text in description and omit payload. Use agent_task for other actions.",
-            };
-          }
-        }
-
-        // Validate agent_task payload
-        if (parsed.type === "agent_task") {
-          if (!parsed.instructions || typeof parsed.instructions !== "string") {
-            return {
-              success: false,
-              error: 'agent_task payload requires "instructions" field (string)',
-            };
-          }
-          if (parsed.instructions.length < 5) {
-            return {
-              success: false,
-              error: "Instructions too short (min 5 characters)",
-            };
-          }
-          if (parsed.context !== undefined && typeof parsed.context !== "object") {
-            return {
-              success: false,
-              error: 'agent_task payload "context" must be an object',
-            };
-          }
-        }
-      } catch {
-        return {
-          success: false,
-          error: "Invalid JSON payload",
-        };
-      }
-    }
+    const invalidPayload = validatePayload(payload, context);
+    if (invalidPayload) return invalidPayload;
 
     // 1. Create task in TaskStore
     if (!context.db) {
@@ -330,7 +354,6 @@ export const telegramCreateScheduledTaskExecutor: ToolExecutor<CreateScheduledTa
     )();
 
     // 2. Schedule Telegram message with [TASK:uuid] format (only if not dependent on other tasks)
-    let scheduledMessageId: number | undefined;
 
     if (dependsOn && dependsOn.length > 0) {
       // A completed parent will not emit another completion event.
@@ -350,51 +373,14 @@ export const telegramCreateScheduledTaskExecutor: ToolExecutor<CreateScheduledTa
         },
       };
     } else if (scheduleTimestamp) {
-      // Task has schedule date - schedule Telegram message
+      let scheduledMessageId: number;
       try {
-        const gramJsClient = getClient(context.bridge);
-
-        // Get "me" entity for Saved Messages
-        const me = await gramJsClient.getMe();
-
-        const taskMessage = `[TASK:${task.id}] ${description}`;
-
-        const randomId = BigInt.asIntN(64, randomLong());
-        const result = await gramJsClient.invoke(
-          new Api.messages.SendMessage({
-            peer: me,
-            message: taskMessage,
-            scheduleDate: scheduleTimestamp,
-            randomId: toLong(randomId),
-          })
+        scheduledMessageId = await scheduleTelegramMessage(
+          context,
+          task.id,
+          description,
+          scheduleTimestamp
         );
-
-        const updates =
-          result instanceof Api.Updates || result instanceof Api.UpdatesCombined
-            ? result.updates
-            : result instanceof Api.UpdateShort
-              ? [result.update]
-              : [];
-        if (result instanceof Api.UpdateShortSentMessage) scheduledMessageId = result.id;
-        for (const update of updates) {
-          if (
-            update instanceof Api.UpdateMessageID &&
-            update.randomId?.toString() === randomId.toString()
-          ) {
-            scheduledMessageId = update.id;
-            break;
-          }
-          if (
-            update instanceof Api.UpdateNewScheduledMessage &&
-            update.message instanceof Api.Message &&
-            update.message.message === taskMessage
-          ) {
-            scheduledMessageId = update.message.id;
-          }
-        }
-        if (!scheduledMessageId || scheduledMessageId < 0) {
-          throw new Error("Telegram did not confirm the scheduled message");
-        }
         taskStore.confirmSchedule(task.id, scheduledMessageId);
       } catch (error) {
         taskStore.failPendingTask(task.id, getErrorMessage(error));

@@ -46,7 +46,9 @@ function getDirSize(dirPath: string): { count: number; size: number } {
         count++;
         try {
           size += lstatSync(fullPath).size;
-        } catch {}
+        } catch (error) {
+          log.debug({ err: error }, "Workspace entry unavailable while measuring size");
+        }
       }
     }
   } catch (error: unknown) {

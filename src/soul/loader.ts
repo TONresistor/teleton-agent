@@ -100,7 +100,9 @@ function cachedReadFile(path: string): string | null {
   let content: string | null = null;
   try {
     if (existsSync(path)) content = readFileSync(path, "utf-8");
-  } catch {}
+  } catch {
+    /* Optional prompt files can disappear during a workspace update. */
+  }
 
   fileCache.set(path, { content, expiry: now + FILE_CACHE_TTL });
   return content;

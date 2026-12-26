@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { Type } from "@sinclair/typebox";
 import { Api } from "telegram";
 import type { Tool, ToolExecutor, ToolResult } from "../../types.js";
@@ -107,7 +106,7 @@ export const telegramGetUserInfoExecutor: ToolExecutor<GetUserInfoParams> = asyn
 
     // Build response
 
-    const userInfo: Record<string, any> = {
+    const userInfo: Record<string, unknown> = {
       id: entity.id.toString(),
       username: entity.username || null,
       firstName: entity.firstName || null,

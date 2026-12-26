@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { Type } from "@sinclair/typebox";
 import { Api } from "telegram";
 import type { Tool, ToolExecutor, ToolResult } from "../../types.js";
@@ -101,10 +100,9 @@ export const telegramCreateFolderExecutor: ToolExecutor<CreateFolderParams> = as
     // Telegram reserves IDs 0-1; valid custom folder IDs start at 2
     const newId = usedIds.length > 0 ? Math.max(...usedIds) + 1 : 2;
 
-    // Create new folder (using any to bypass strict type checking)
-
-    const filterData: any = {
+    const filterData = {
       id: newId,
+      ...(emoji && { emoticon: emoji }),
       title: new Api.TextWithEntities({ text: title, entities: [] }),
       pinnedPeers: [],
       includePeers: [],
@@ -118,7 +116,6 @@ export const telegramCreateFolderExecutor: ToolExecutor<CreateFolderParams> = as
       excludeRead: false,
       excludeArchived: false,
     };
-    if (emoji) filterData.emoticon = emoji;
 
     const filter = new Api.DialogFilter(filterData);
 

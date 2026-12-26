@@ -106,7 +106,9 @@ export function maskOldToolResults(messages: Message[], options?: MaskingOptions
             summaryText = ` - ${parsed.data.message}`;
           }
         }
-      } catch {}
+      } catch {
+        /* Plain-text tool output has no JSON summary. */
+      }
 
       result[index] = {
         ...toolMsg,

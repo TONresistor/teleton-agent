@@ -1,3 +1,5 @@
+import { checkToolAccess, denialMessage, type AccessContext } from "./tool-access.js";
+import { executeRegistered } from "./tool-execution.js";
 import { isTelegramWalletEnabled } from "../../ton/wallet-service.js";
 import { validateToolCall } from "@earendil-works/pi-ai";
 import type { Tool as PiAiTool, ToolCall } from "@earendil-works/pi-ai";
@@ -15,20 +17,12 @@ import type {
 } from "./types.js";
 import type { EmbeddingProvider } from "../../memory/embeddings/provider.js";
 import type { ModulePermissions } from "./module-permissions.js";
-import { TOOL_EXECUTION_TIMEOUT_MS } from "../../constants/timeouts.js";
 import type Database from "better-sqlite3";
-import {
-  loadAllToolConfigs,
-  initializeToolConfig,
-  saveToolConfig,
-  type ToolConfig,
-} from "../../memory/tool-config.js";
+import { ToolConfigStore } from "./tool-config-store.js";
 import { enforceMinimumAccess, scopeToLevel, levelToScope } from "./scope.js";
 import type { ToolIndex } from "./tool-index.js";
 import { getErrorMessage } from "../../utils/errors.js";
 import { createLogger } from "../../utils/logger.js";
-import { TELEGRAM_SEND_TOOLS } from "../../constants/tools.js";
-import { completeActionExecution, reserveActionExecution } from "../../memory/action-executions.js";
 import {
   buildToolNamespaceCatalog,
   formatNamespaceCatalogForPrompt,
@@ -53,25 +47,12 @@ function getExternalMinimumAccess(
   return tool.category === "data-bearing" ? declared : enforceMinimumAccess(declared, "allowlist");
 }
 
-/** Reason a tool is denied for a context — mapped to a user message by execute(). */
-type AccessDenial =
-  | { kind: "mode"; mode: ToolMode }
-  | { kind: "disabled" }
-  | { kind: "admin-only" }
-  | { kind: "allowlist" }
-  | { kind: "dm-only" }
-  | { kind: "group-only" }
-  | { kind: "guest" }
-  | { kind: "module-disabled"; module: string }
-  | { kind: "module-admin"; module: string };
-
 export class ToolRegistry {
   // Single source of tool state — tool/executor + declared scope/mode/module/tags.
   private tools: Map<string, RegisteredTool> = new Map();
   private permissions: ModulePermissions | null = null;
   private toolArrayCache: PiAiTool[] | null = null;
-  private toolConfigs: Map<string, ToolConfig> = new Map(); // Runtime tool configurations (DB-backed)
-  private db: Database.Database | null = null;
+  private readonly configs = new ToolConfigStore(this.tools);
   private pluginToolNames: Map<string, string[]> = new Map();
   private toolIndex: ToolIndex | null = null;
   private embedderRef: EmbeddingProvider | null = null;
@@ -165,7 +146,7 @@ export class ToolRegistry {
     const removed = [...this.tools.keys()];
     this.tools.clear();
     this.pluginToolNames.clear();
-    this.toolConfigs.clear();
+    this.configs.clear();
     this.toolArrayCache = null;
     this.toolIndex = null;
     this.embedderRef = null;
@@ -217,89 +198,14 @@ export class ToolRegistry {
     return this.toolArrayCache;
   }
 
-  /**
-   * Single authorization grid (mode → per-tool access level → group module
-   * perms). The tool's level (all/allowlist/admin/off) is context-independent;
-   * the DM-vs-group "who does the agent respond to" gating is a separate global
-   * concern handled upstream. Shared by execute() (maps the denial to a message)
-   * and passesFilters() (uses only .ok), so the two can no longer drift.
-   * `isAdmin` is passed in by the caller.
-   */
-  private checkAccess(
-    name: string,
-    ctx: {
-      isGroup: boolean;
-      isAdmin: boolean;
-      isGuest?: boolean;
-      senderId?: number;
-      chatId?: string;
-    }
-  ): { ok: true } | { ok: false; reason: AccessDenial } {
-    const toolMode = this.tools.get(name)?.mode;
-    if (toolMode && toolMode !== "both" && toolMode !== this.mode) {
-      return { ok: false, reason: { kind: "mode", mode: toolMode } };
-    }
-    if (ctx.isGuest && TELEGRAM_SEND_TOOLS.has(name)) {
-      return { ok: false, reason: { kind: "guest" } };
-    }
-
-    // Channel restriction (code-declared, DB cannot override): a "dm-only" tool
-    // never runs in a group and a "group-only" tool never runs in a DM. Applies
-    // regardless of identity — it gates where the tool runs, not who runs it.
-    const channelScope = this.tools.get(name)?.scope;
-    if (channelScope === "dm-only" && ctx.isGroup) {
-      return { ok: false, reason: { kind: "dm-only" } };
-    }
-    if (channelScope === "group-only" && !ctx.isGroup) {
-      return { ok: false, reason: { kind: "group-only" } };
-    }
-
-    const level = this.getEffectiveLevel(name);
-    if (level === "off") return { ok: false, reason: { kind: "disabled" } };
-    if (level === "admin" && !ctx.isAdmin) return { ok: false, reason: { kind: "admin-only" } };
-    if (level === "allowlist" && !ctx.isAdmin) {
-      const allowedSenders = this.tools.get(name)?.allowFrom ?? this.allowFrom;
-      if (!ctx.senderId || !allowedSenders.has(ctx.senderId)) {
-        return { ok: false, reason: { kind: "allowlist" } };
-      }
-    }
-
-    if (ctx.isGroup && ctx.chatId && this.permissions) {
-      const module = this.tools.get(name)?.module;
-      if (module) {
-        const mLevel = this.permissions.getLevel(ctx.chatId, module);
-        if (mLevel === "disabled")
-          return { ok: false, reason: { kind: "module-disabled", module } };
-        if (mLevel === "admin" && !ctx.isAdmin) {
-          return { ok: false, reason: { kind: "module-admin", module } };
-        }
-      }
-    }
-
-    return { ok: true };
-  }
-
-  private denialMessage(name: string, reason: AccessDenial): string {
-    switch (reason.kind) {
-      case "mode":
-        return `Tool "${name}" requires ${reason.mode} mode (current: ${this.mode})`;
-      case "disabled":
-        return `Tool "${name}" is currently disabled`;
-      case "admin-only":
-        return `Tool "${name}" is restricted to admin users`;
-      case "allowlist":
-        return `Tool "${name}" is restricted to allowed users`;
-      case "dm-only":
-        return `Tool "${name}" can only be used in a direct message`;
-      case "group-only":
-        return `Tool "${name}" can only be used in a group`;
-      case "guest":
-        return `Tool "${name}" is unavailable in guest mode`;
-      case "module-disabled":
-        return `Module "${reason.module}" is disabled in this group`;
-      case "module-admin":
-        return `Module "${reason.module}" is restricted to admins in this group`;
-    }
+  private checkAccess(name: string, ctx: AccessContext) {
+    return checkToolAccess(name, ctx, {
+      tool: this.tools.get(name),
+      mode: this.mode,
+      level: this.getEffectiveLevel(name),
+      allowFrom: this.allowFrom,
+      permissions: this.permissions,
+    });
   }
 
   async execute(toolCall: ToolCall, context: ToolContext): Promise<ToolResult> {
@@ -324,7 +230,7 @@ export class ToolRegistry {
       chatId: context.chatId,
     });
     if (!access.ok) {
-      return { success: false, error: this.denialMessage(toolCall.name, access.reason) };
+      return { success: false, error: denialMessage(toolCall.name, access.reason, this.mode) };
     }
 
     try {
@@ -334,83 +240,13 @@ export class ToolRegistry {
         toolCall.name === "telegram_create_scheduled_task"
           ? { ...context, getToolCategory: (name: string) => this.getToolCategory(name) }
           : context;
-      return await this.executeRegistered(
-        toolCall.name,
-        registered,
-        validatedArgs,
-        executorContext
-      );
+      return await executeRegistered(toolCall.name, registered, validatedArgs, executorContext);
     } catch (error) {
       log.error({ err: error }, `Error executing tool ${toolCall.name}`);
       return {
         success: false,
         error: getErrorMessage(error),
       };
-    }
-  }
-
-  private async executeRegistered(
-    toolName: string,
-    registered: RegisteredTool,
-    validatedArgs: unknown,
-    context: ToolContext
-  ): Promise<ToolResult> {
-    let actionArgsHash: string | null = null;
-    try {
-      if (registered.tool.category !== "data-bearing" && context.turnId) {
-        const reservation = reserveActionExecution(
-          context.db,
-          context.turnId,
-          toolName,
-          validatedArgs
-        );
-        if (reservation.kind === "replay") return reservation.result;
-        if (reservation.kind === "unknown") {
-          return {
-            success: false,
-            error:
-              `Action "${toolName}" already started in this turn and its outcome is unknown. ` +
-              "Do not retry it automatically; inspect the remote state first.",
-          };
-        }
-        actionArgsHash = reservation.argsHash;
-      }
-
-      // Do not race external actions against a timeout: the side effect could
-      // continue after a reported failure and invite an unsafe duplicate retry.
-      if (registered.tool.category !== "data-bearing") {
-        const result = await registered.executor(validatedArgs, context);
-        if (actionArgsHash && context.turnId) {
-          completeActionExecution(context.db, context.turnId, toolName, actionArgsHash, result);
-        }
-        return result;
-      }
-
-      let timeoutHandle: ReturnType<typeof setTimeout>;
-      const result = await Promise.race([
-        registered.executor(validatedArgs, context),
-        new Promise<never>((_, reject) => {
-          timeoutHandle = setTimeout(
-            () =>
-              reject(
-                new Error(`Tool "${toolName}" timed out after ${TOOL_EXECUTION_TIMEOUT_MS / 1000}s`)
-              ),
-            TOOL_EXECUTION_TIMEOUT_MS
-          );
-        }),
-      ]).finally(() => clearTimeout(timeoutHandle));
-
-      return result;
-    } catch (error) {
-      log.error({ err: error }, `Error executing tool ${toolName}`);
-      const result = {
-        success: false,
-        error: getErrorMessage(error),
-      };
-      if (actionArgsHash && context.turnId) {
-        completeActionExecution(context.db, context.turnId, toolName, actionArgsHash, result);
-      }
-      return result;
     }
   }
 
@@ -451,55 +287,9 @@ export class ToolRegistry {
     return registered?.tool.category;
   }
 
-  /**
-   * Load tool configurations from database and seed missing ones
-   */
-  /**
-   * Seed DB config defaults for any of `names` lacking one, then reload the
-   * in-memory config cache once if anything was seeded. No-op without a DB.
-   */
-  private seedConfigs(names: Iterable<string>): void {
-    if (!this.db) return;
-    let seeded = false;
-    for (const name of names) {
-      if (!this.toolConfigs.has(name)) {
-        initializeToolConfig(this.db, name, this.getMinimumAccess(name));
-        seeded = true;
-      }
-    }
-    if (seeded) {
-      this.toolConfigs = loadAllToolConfigs(this.db);
-    }
-  }
-
   loadConfigFromDB(db: Database.Database): void {
-    this.db = db;
-    this.toolConfigs = loadAllToolConfigs(db);
-    // Seed DB with defaults for tools that don't have config yet
-    this.seedConfigs(this.tools.keys());
-    // Security floors are code invariants, not user-configurable defaults. Clamp
-    // stale rows created before the floor existed so restarts remain coherent.
-    let reconciled = false;
-    for (const name of this.tools.keys()) {
-      const config = this.toolConfigs.get(name);
-      if (!config) continue;
-      const clamped = enforceMinimumAccess(config.level, this.getMinimumAccess(name));
-      if (clamped !== config.level) {
-        saveToolConfig(db, name, clamped, config.updatedBy ?? undefined);
-        reconciled = true;
-      }
-    }
-    if (reconciled) this.toolConfigs = loadAllToolConfigs(db);
-    // Clear cache to force regeneration with new configs
+    this.configs.load(db);
     this.toolArrayCache = null;
-  }
-
-  /**
-   * Effective access level for a tool: the DB override if present, else the
-   * code-declared default scope mapped to a level.
-   */
-  private getMinimumAccess(toolName: string): ToolAccessLevel {
-    return this.tools.get(toolName)?.minimumAccess ?? "all";
   }
 
   private getEffectiveLevel(toolName: string): ToolAccessLevel {
@@ -511,8 +301,7 @@ export class ToolRegistry {
       !isTelegramWalletEnabled()
     )
       return "off";
-    const config = this.toolConfigs.get(toolName);
-    return enforceMinimumAccess(config?.level ?? "all", this.getMinimumAccess(toolName));
+    return this.configs.level(toolName);
   }
 
   /**
@@ -534,17 +323,7 @@ export class ToolRegistry {
    * Update a tool's access level (primary writer).
    */
   updateToolLevel(toolName: string, level: ToolAccessLevel, updatedBy?: number): boolean {
-    if (!this.tools.has(toolName) || !this.db) return false;
-
-    saveToolConfig(
-      this.db,
-      toolName,
-      enforceMinimumAccess(level, this.getMinimumAccess(toolName)),
-      updatedBy
-    );
-
-    // Update in-memory cache
-    this.toolConfigs = loadAllToolConfigs(this.db);
+    if (!this.configs.update(toolName, level, updatedBy)) return false;
     this.toolArrayCache = null;
 
     return true;
@@ -555,13 +334,13 @@ export class ToolRegistry {
    * off; re-enabling an off tool restores its code-declared default.
    */
   setToolEnabled(toolName: string, enabled: boolean, updatedBy?: number): boolean {
-    if (!this.tools.has(toolName) || !this.db) return false;
+    if (!this.tools.has(toolName)) return false;
 
     let next: ToolAccessLevel;
     if (!enabled) {
       next = "off";
     } else if (this.getEffectiveLevel(toolName) === "off") {
-      next = this.getMinimumAccess(toolName);
+      next = this.configs.minimumAccess(toolName);
     } else {
       next = this.getEffectiveLevel(toolName);
     }
@@ -618,7 +397,7 @@ export class ToolRegistry {
     this.pluginToolNames.set(pluginName, names);
 
     // Seed new tools into DB config (if DB is initialized)
-    this.seedConfigs(names);
+    this.configs.seed(names);
 
     this.toolArrayCache = null;
 
@@ -671,7 +450,7 @@ export class ToolRegistry {
     this.pluginToolNames.set(pluginName, names);
 
     // Seed new tools into DB config (if DB is initialized)
-    this.seedConfigs(names);
+    this.configs.seed(names);
 
     this.toolArrayCache = null;
 
@@ -692,7 +471,7 @@ export class ToolRegistry {
       for (const name of tracked) {
         this.tools.delete(name);
         // Also drop the runtime config so removed plugin tools don't leak (prev. omitted)
-        this.toolConfigs.delete(name);
+        this.configs.forget(name);
       }
       this.pluginToolNames.delete(pluginName);
       if (notify && tracked.length > 0) this.notifyToolsChanged(tracked, []);
