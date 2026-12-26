@@ -1,7 +1,18 @@
 import { describe, it, expect } from "vitest";
+import { HTMLParser } from "telegram/extensions/html.js";
 import { markdownToTelegramHtml } from "../formatting.js";
 
 describe("markdownToTelegramHtml", () => {
+  it("preserves link offsets after emoji and escaped text in GramJS", () => {
+    const html = markdownToTelegramHtml("**Café 👋** & [menu](https://example.com)");
+    const [text, entities] = HTMLParser.parse(html);
+    expect(text).toBe("Café 👋 & menu");
+    expect(entities).toMatchObject([
+      { className: "MessageEntityBold", offset: 0, length: 7 },
+      { className: "MessageEntityTextUrl", offset: 10, length: 4, url: "https://example.com" },
+    ]);
+  });
+
   // Core fix: underscores in addresses/identifiers must NOT trigger formatting
   it("should not break underscores inside addresses", () => {
     const address = "EQBGar1Y7j_W4lnk_6P9abc";

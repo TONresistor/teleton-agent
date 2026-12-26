@@ -14,6 +14,12 @@ export default [
     },
     plugins: { 'react-hooks': reactHooks },
     rules: {
+      'no-debugger': 'error',
+      'no-empty': 'error',
+      'no-unreachable': 'error',
+      'no-unsafe-finally': 'error',
+      'no-dupe-else-if': 'error',
+      'no-var': 'error',
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'error',
     },

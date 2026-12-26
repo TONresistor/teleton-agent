@@ -9,7 +9,7 @@
         "src/gocoon/index.ts",
         "src/workspace/index.ts"
       ],
-      "ignoreBinaries": ["edge-tts"],
+      "ignoreBinaries": ["edge-tts", "ffmpeg", "ffprobe"],
       "project": ["src/**/*.ts"]
     },
     "packages/sdk": {

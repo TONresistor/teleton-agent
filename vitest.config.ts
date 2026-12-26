@@ -23,10 +23,10 @@ export default defineConfig({
         "**/dist/**",
       ],
       thresholds: {
-        statements: 44,
-        branches: 37,
-        functions: 49,
-        lines: 45,
+        statements: 54,
+        branches: 49,
+        functions: 58,
+        lines: 55,
       },
     },
     // Longer timeout for tests that import heavy deps (GramJS, @ton/ton)

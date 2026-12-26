@@ -1,5 +1,5 @@
 {
-  "threshold": 5,
+  "threshold": 3,
   "minLines": 5,
   "minTokens": 50,
   "format": ["typescript"],
