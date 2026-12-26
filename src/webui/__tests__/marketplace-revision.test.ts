@@ -22,6 +22,49 @@ function service() {
 }
 
 describe("marketplace immutable revision", () => {
+  it("removes concurrent uninstall targets by identity", async () => {
+    const modules = ["one", "two", "three"].map((name) => ({ name, stop: async () => {} }));
+    const removePluginTools = vi.fn();
+    const market = new MarketplaceService({
+      modules,
+      toolRegistry: { removePluginTools },
+      rewireHooks: vi.fn(),
+    } as never);
+    await Promise.all([market.uninstallPlugin("one"), market.uninstallPlugin("two")]);
+    expect(modules.map((m) => m.name)).toEqual(["three"]);
+    expect(removePluginTools.mock.calls.flat()).toEqual(["one", "two"]);
+  });
+
+  it("restores the previous module, tools and hooks after an update fails", async () => {
+    const previous = {
+      name: "original",
+      start: vi.fn(),
+      stop: vi.fn(),
+      tools: () => [{ name: "tool" }],
+    };
+    const modules = [previous];
+    const hookRegistry = {
+      unregister: vi.fn(),
+      getRegistrations: () => ["hook"],
+      replacePlugin: vi.fn(),
+    };
+    const toolRegistry = { removePluginTools: vi.fn(), registerPluginTools: vi.fn() };
+    const market = new MarketplaceService({
+      modules,
+      toolRegistry,
+      hookRegistry,
+      pluginContext: {},
+      rewireHooks: vi.fn(),
+    } as never);
+    vi.spyOn(market, "installPlugin").mockRejectedValue(new Error("download failed"));
+    await expect(market.updatePlugin("original")).rejects.toThrow("download failed");
+    expect(modules).toEqual([previous]);
+    expect(previous.stop).toHaveBeenCalledOnce();
+    expect(previous.start).toHaveBeenCalledOnce();
+    expect(toolRegistry.registerPluginTools).toHaveBeenCalledWith("original", previous.tools());
+    expect(hookRegistry.replacePlugin).toHaveBeenCalledWith("original", ["hook"]);
+  });
+
   it("pins registry and manifest requests to the resolved commit", async () => {
     const fetch = vi.fn(async (input: string) => {
       if (input.endsWith("/commits/main")) return Response.json({ sha: revision });

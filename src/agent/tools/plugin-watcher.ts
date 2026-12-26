@@ -1,3 +1,4 @@
+import { startModule, stopModule, stopPluginModules } from "../../app/plugin-lifecycle.js";
 /**
  * Plugin hot-reload watcher — watches ~/.teleton/plugins/ for changes
  * and reloads plugins without restarting the agent.
@@ -26,8 +27,6 @@ import { HookRegistry } from "../../sdk/hooks/registry.js";
 const log = createLogger("PluginWatcher");
 
 const RELOAD_DEBOUNCE_MS = 300;
-const PLUGIN_START_TIMEOUT_MS = 30_000;
-const PLUGIN_STOP_TIMEOUT_MS = 30_000;
 
 interface PluginWatcherDeps {
   config: Config;
@@ -192,13 +191,13 @@ export class PluginWatcher {
       this.deps;
 
     // Find existing module
-    const oldIndex = modules.findIndex((m) => m.sourceId === pluginName || m.name === pluginName);
-    const oldModule = oldIndex >= 0 ? modules[oldIndex] : null;
+    const oldModule = modules.find((m) => m.sourceId === pluginName || m.name === pluginName);
 
     log.info(`Reloading plugin "${pluginName}"${oldModule ? ` (v${oldModule.version})` : ""}...`);
 
     let oldStopped = false;
     let runtimeStaged = false;
+    let candidate: PluginModule | undefined;
     let candidatePluginId = pluginName;
     const oldHookPluginId = oldModule?.name ?? pluginName;
     const oldToolPluginId = oldModule?.name ?? pluginName;
@@ -241,10 +240,11 @@ export class PluginWatcher {
         sdkDeps,
         candidateHooks
       );
+      candidate = adapted;
       const newTools = adapted.tools(config);
       candidatePluginId = adapted.name;
       const conflictingModule = modules.find(
-        (module, index) => index !== oldIndex && module.name === adapted.name
+        (module) => module !== oldModule && module.name === adapted.name
       );
       if (conflictingModule) {
         throw new Error(`Plugin manifest name "${adapted.name}" is already loaded`);
@@ -256,15 +256,7 @@ export class PluginWatcher {
       // 5. Stop old plugin (new one is fully validated at this point)
       if (oldModule) {
         try {
-          await Promise.race([
-            oldModule.stop?.(),
-            new Promise<never>((_, reject) =>
-              setTimeout(
-                () => reject(new Error(`Plugin "${pluginName}" stop() timed out after 30s`)),
-                PLUGIN_STOP_TIMEOUT_MS
-              )
-            ),
-          ]);
+          await stopModule(oldModule);
         } catch (stopErr: unknown) {
           log.warn(`Old plugin "${pluginName}" stop() failed: ${getErrorMessage(stopErr)}`);
         }
@@ -288,20 +280,14 @@ export class PluginWatcher {
       runtimeStaged = true;
 
       // 8. Start new plugin
-      await Promise.race([
-        adapted.start?.(pluginContext),
-        new Promise<never>((_, reject) =>
-          setTimeout(
-            () => reject(new Error(`Plugin "${pluginName}" start() timed out after 30s`)),
-            PLUGIN_START_TIMEOUT_MS
-          )
-        ),
-      ]);
+      await startModule(adapted, pluginContext);
       hookRegistry.replacePlugin(adapted.name, candidateHooks.getRegistrations(adapted.name));
 
       // 9. Update modules array
-      if (oldIndex >= 0) {
-        modules[oldIndex] = adapted;
+      if (oldModule) {
+        const index = modules.indexOf(oldModule);
+        if (index < 0) throw new Error("Plugin removed during reload");
+        modules[index] = adapted;
       } else {
         modules.push(adapted);
       }
@@ -311,24 +297,18 @@ export class PluginWatcher {
     } catch (error: unknown) {
       log.error(`Failed to reload "${pluginName}": ${getErrorMessage(error)}`);
 
+      if (candidate) await stopPluginModules([candidate]);
+
       // Rollback: only if we actually stopped the old plugin (steps 1-4 errors
       // don't need rollback — old module is still running)
-      if (oldModule && oldIndex >= 0 && oldStopped) {
+      if (oldModule && modules.includes(oldModule) && oldStopped) {
         try {
           registry.removePluginTools(candidatePluginId);
           hookRegistry.unregister(candidatePluginId);
           // Reopen plugin DB (stop() closed it)
           oldModule.migrate?.(pluginContext.db);
           registry.registerPluginTools(oldToolPluginId, oldModule.tools(config));
-          await Promise.race([
-            oldModule.start?.(pluginContext),
-            new Promise<never>((_, reject) =>
-              setTimeout(
-                () => reject(new Error(`Plugin "${pluginName}" start() timed out after 30s`)),
-                PLUGIN_START_TIMEOUT_MS
-              )
-            ),
-          ]);
+          await startModule(oldModule, pluginContext);
           // Replaying tools/start may register hooks again. Restore the exact
           // pre-reload set once the old runtime is active.
           hookRegistry.replacePlugin(oldHookPluginId, oldHooks);
@@ -338,9 +318,10 @@ export class PluginWatcher {
           registry.removePluginTools(candidatePluginId);
           registry.removePluginTools(oldToolPluginId);
           hookRegistry.unregister(oldHookPluginId);
-          modules.splice(oldIndex, 1);
+          const index = modules.indexOf(oldModule);
+          if (index >= 0) modules.splice(index, 1);
         }
-      } else if (!oldModule && runtimeStaged) {
+      } else if (runtimeStaged) {
         // A newly added plugin may fail after its tools/hooks were staged.
         // Leave no partial runtime state behind.
         registry.removePluginTools(candidatePluginId);

@@ -47,13 +47,6 @@ export function createMarketplaceRoutes(deps: WebUIServerDeps) {
       }
 
       const result = await svc.installPlugin(body.id);
-      // Update plugins list for the existing /api/plugins route
-      deps.plugins.length = 0;
-      deps.plugins.push(
-        ...(deps.marketplace?.modules ?? [])
-          .filter((m) => deps.toolRegistry.isPluginModule(m.name))
-          .map((m) => ({ name: m.name, version: m.version ?? "0.0.0" }))
-      );
       return c.json<APIResponse<typeof result>>({ success: true, data: result });
     } catch (error: unknown) {
       const status = error instanceof ConflictError ? 409 : 500;
@@ -75,13 +68,6 @@ export function createMarketplaceRoutes(deps: WebUIServerDeps) {
       }
 
       const result = await svc.uninstallPlugin(body.id);
-      // Update plugins list
-      deps.plugins.length = 0;
-      deps.plugins.push(
-        ...(deps.marketplace?.modules ?? [])
-          .filter((m) => deps.toolRegistry.isPluginModule(m.name))
-          .map((m) => ({ name: m.name, version: m.version ?? "0.0.0" }))
-      );
       return c.json<APIResponse<typeof result>>({ success: true, data: result });
     } catch (error: unknown) {
       const status = error instanceof ConflictError ? 409 : 500;
@@ -103,13 +89,6 @@ export function createMarketplaceRoutes(deps: WebUIServerDeps) {
       }
 
       const result = await svc.updatePlugin(body.id);
-      // Update plugins list
-      deps.plugins.length = 0;
-      deps.plugins.push(
-        ...(deps.marketplace?.modules ?? [])
-          .filter((m) => deps.toolRegistry.isPluginModule(m.name))
-          .map((m) => ({ name: m.name, version: m.version ?? "0.0.0" }))
-      );
       return c.json<APIResponse<typeof result>>({ success: true, data: result });
     } catch (error: unknown) {
       const status = error instanceof ConflictError ? 409 : 500;

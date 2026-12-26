@@ -2,18 +2,35 @@ import type { PluginContext, PluginModule } from "../agent/tools/types.js";
 import { createLogger } from "../utils/logger.js";
 
 const log = createLogger("App");
-const PLUGIN_START_TIMEOUT_MS = 30_000;
-const PLUGIN_STOP_TIMEOUT_MS = 30_000;
+const PLUGIN_TIMEOUT_MS = 30_000;
 
-function timeout(message: string, duration: number): Promise<never> {
-  return new Promise((_, reject) => setTimeout(() => reject(new Error(message)), duration));
+async function runHook(
+  name: string,
+  hook: "start" | "stop",
+  run: () => Promise<void> | void
+): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      run(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`Plugin "${name}" ${hook}() timed out after 30s`)),
+          PLUGIN_TIMEOUT_MS
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
-async function stopModule(module: PluginModule): Promise<void> {
-  await Promise.race([
-    module.stop?.(),
-    timeout(`Plugin "${module.name}" stop() timed out after 30s`, PLUGIN_STOP_TIMEOUT_MS),
-  ]);
+export async function startModule(module: PluginModule, context: PluginContext): Promise<void> {
+  if (module.start) await runHook(module.name, "start", () => module.start?.(context));
+}
+
+export async function stopModule(module: PluginModule): Promise<void> {
+  if (module.stop) await runHook(module.name, "stop", () => module.stop?.());
 }
 
 /** Start plugin jobs transactionally, rolling back those already started on failure. */
@@ -24,10 +41,7 @@ export async function startPluginModules(
   const started: PluginModule[] = [];
   try {
     for (const module of modules) {
-      await Promise.race([
-        module.start?.(context),
-        timeout(`Plugin "${module.name}" start() timed out after 30s`, PLUGIN_START_TIMEOUT_MS),
-      ]);
+      await startModule(module, context);
       started.push(module);
     }
   } catch (error) {

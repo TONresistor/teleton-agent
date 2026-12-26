@@ -18,6 +18,18 @@ function module(
 }
 
 describe("application plugin boundaries", () => {
+  it("clears completed hook deadlines", async () => {
+    vi.useFakeTimers();
+    try {
+      const plugins = [module("example", { start: async () => {}, stop: async () => {} })];
+      await startPluginModules(plugins, {} as PluginContext);
+      await stopPluginModules(plugins);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("rolls back started plugins when a later plugin fails", async () => {
     const stop = vi.fn().mockResolvedValue(undefined);
     const first = module("first", { start: vi.fn().mockResolvedValue(undefined), stop });

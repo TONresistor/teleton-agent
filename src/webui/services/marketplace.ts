@@ -1,3 +1,4 @@
+import { startModule, stopModule } from "../../app/plugin-lifecycle.js";
 /**
  * Marketplace service — fetch, install, uninstall, and update plugins
  * from the community registry at GitHub.
@@ -43,6 +44,12 @@ interface ServiceDeps extends MarketplaceDeps {
   toolRegistry: ToolRegistry;
 }
 
+// The API and WebUI share the same module list and must coordinate mutations.
+const operations = new WeakMap<
+  MarketplaceDeps["modules"],
+  { installing: Set<string>; updating: Set<string> }
+>();
+
 export class MarketplaceService {
   private deps: ServiceDeps;
   private cache: { entries: RegistryEntry[]; fetchedAt: number } | null = null;
@@ -53,6 +60,15 @@ export class MarketplaceService {
 
   constructor(deps: ServiceDeps) {
     this.deps = deps;
+    if (deps.modules) {
+      const active = operations.get(deps.modules);
+      if (active) {
+        this.installing = active.installing;
+        this.updating = active.updating;
+      } else {
+        operations.set(deps.modules, { installing: this.installing, updating: this.updating });
+      }
+    }
   }
 
   // ── Registry ────────────────────────────────────────────────────────
@@ -292,7 +308,7 @@ export class MarketplaceService {
       runtimeStaged = true;
 
       // Start plugin
-      await adapted.start?.(this.deps.pluginContext);
+      await startModule(adapted, this.deps.pluginContext);
       hookRegistry?.replacePlugin(adapted.name, candidateHooks.getRegistrations(adapted.name));
 
       // Add to modules array (shared reference)
@@ -317,7 +333,7 @@ export class MarketplaceService {
         const moduleIndex = this.deps.modules.indexOf(stagedModule);
         if (moduleIndex >= 0) this.deps.modules.splice(moduleIndex, 1);
         try {
-          await stagedModule.stop?.();
+          await stopModule(stagedModule);
         } catch (cleanupError) {
           log.error({ error: cleanupError }, `Failed to stop staged plugin ${pluginId}`);
         }
@@ -352,12 +368,11 @@ export class MarketplaceService {
       throw new Error(`Plugin "${pluginId}" is not installed`);
     }
     const moduleName = mod.name;
-    const idx = this.deps.modules.indexOf(mod);
 
     this.installing.add(pluginId);
     try {
       // Stop plugin
-      await mod.stop?.();
+      await stopModule(mod);
 
       // Remove tools from registry (use actual module name, not registry ID)
       this.deps.toolRegistry.removePluginTools(moduleName);
@@ -368,6 +383,7 @@ export class MarketplaceService {
       hookRegistry?.unregister(moduleName);
 
       // Remove from modules array
+      const idx = this.deps.modules.indexOf(mod);
       if (idx >= 0) this.deps.modules.splice(idx, 1);
 
       // Re-wire hooks without this plugin
@@ -423,7 +439,7 @@ export class MarketplaceService {
         const previousTools = previousModule.tools(this.deps.config);
         this.deps.toolRegistry.registerPluginTools(previousModule.name, previousTools);
         hookRegistry?.replacePlugin(previousModule.name, previousHooks);
-        await previousModule.start?.(this.deps.pluginContext);
+        await startModule(previousModule, this.deps.pluginContext);
         if (!this.deps.modules.includes(previousModule)) {
           this.deps.modules.splice(Math.max(0, previousIndex), 0, previousModule);
         }
