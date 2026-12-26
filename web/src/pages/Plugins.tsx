@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, Fragment } from 'react';
-import { api, ToolInfo, ModuleInfo, PluginManifest, MarketplacePlugin, PluginSecretsInfo, SecretDeclaration } from '../lib/api';
+import { api, ToolInfo, ModuleInfo, PluginManifest, MarketplacePlugin, SecretDeclaration } from '../lib/api';
 import { ToolRow, LEVEL_OPTIONS } from '../components/ToolRow';
 import { PageTitle } from '../components/Layout';
 import { PillTabs } from '../components/PillTabs';
@@ -7,6 +7,7 @@ import { Select } from '../components/Select';
 import { SearchBar } from '../components/SearchBar';
 import { Segmented } from '../components/Segmented';
 import { List, ListRow } from '../components/List';
+import { usePluginSecrets } from '../hooks/usePluginSecrets';
 import { useToolManager } from '../hooks/useToolManager';
 import { errMsg } from '../lib/utils';
 import { SkeletonRows } from '../components/Skeleton';
@@ -61,11 +62,7 @@ export function Plugins() {
   // Installed tab accordion
   const [expandedPlugin, setExpandedPlugin] = useState<string | null>(null);
 
-  // Inline secrets state (installed tab)
-  const [expandedSecrets, setExpandedSecrets] = useState<string | null>(null);
-  const [secretsInfo, setSecretsInfo] = useState<PluginSecretsInfo | null>(null);
-  const [editingSecret, setEditingSecret] = useState<string | null>(null);
-  const [secretInput, setSecretInput] = useState('');
+  const { expandedSecrets, secretsInfo, editingSecret, setEditingSecret, secretInput, setSecretInput, toggleSecrets, saveSecret, removeSecret } = usePluginSecrets(setError);
 
   const { updating, updateLevel, bulkLevel } = useToolManager(reload);
 
@@ -166,51 +163,6 @@ export function Plugins() {
     if (failed > 0) {
       toast.error(`${failed} plugin${failed === 1 ? '' : 's'} failed to update`);
       setError(lastError);
-    }
-  };
-
-  // Inline secrets helpers
-  const toggleSecrets = async (pluginId: string) => {
-    if (expandedSecrets === pluginId) {
-      setExpandedSecrets(null);
-      setEditingSecret(null);
-      return;
-    }
-    try {
-      const res = await api.getPluginSecrets(pluginId);
-      setSecretsInfo(res.data);
-      setExpandedSecrets(pluginId);
-      setEditingSecret(null);
-    } catch (err) {
-      setError(errMsg(err));
-    }
-  };
-
-  const saveSecret = async (pluginId: string, key: string) => {
-    if (!secretInput.trim()) return;
-    try {
-      await api.setPluginSecret(pluginId, key, secretInput.trim());
-      setEditingSecret(null);
-      setSecretInput('');
-      const res = await api.getPluginSecrets(pluginId);
-      setSecretsInfo(res.data);
-      toast.success('Secret saved');
-    } catch (err) {
-      setError(errMsg(err));
-      toast.error(errMsg(err));
-    }
-  };
-
-  const removeSecret = async (pluginId: string, key: string) => {
-    if (!(await confirm({ message: `Remove secret "${key}"?`, destructive: true, confirmLabel: 'Remove' }))) return;
-    try {
-      await api.unsetPluginSecret(pluginId, key);
-      const res = await api.getPluginSecrets(pluginId);
-      setSecretsInfo(res.data);
-      toast.success('Secret removed');
-    } catch (err) {
-      setError(errMsg(err));
-      toast.error(errMsg(err));
     }
   };
 

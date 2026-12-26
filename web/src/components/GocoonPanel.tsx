@@ -1,24 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useGocoonStatus } from '../hooks/useGocoonStatus';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { api } from '../lib/api';
 import { errMsg } from '../lib/utils';
 import { toast } from '../lib/toast';
 import { RefreshButton } from './RefreshButton';
-
-interface Wallet {
-  fundAddress: string;
-  ownerAddress: string;
-  balanceTon: string;
-  balanceNano: string;
-  funded: boolean;
-  recommendedFundingTon: string;
-}
-interface GocoonStatus {
-  installed: boolean;
-  version: string | null;
-  wallet: Wallet | null;
-  runner: boolean;
-}
-type WEvent = { stage: string; status: string; message: string };
 
 // 1 GRAM: above this free balance the wallet is treated as provisioned, since the
 // stake (~15 GRAM) drops the free balance below gocoon's "funded" threshold.
@@ -65,64 +50,11 @@ const successBadge: CSSProperties = {
 };
 
 export function GocoonPanel() {
-  const [status, setStatus] = useState<GocoonStatus | null>(null);
+  const { status, refresh, withdrawRunning, events, trackWithdrawal, confirmText, setConfirmText } = useGocoonStatus();
   const [busy, setBusy] = useState<string | null>(null);
   const [topupAmount, setTopupAmount] = useState('');
   const [withdrawDest, setWithdrawDest] = useState('');
-  const [confirmText, setConfirmText] = useState('');
   const [resetText, setResetText] = useState('');
-  const [withdrawRunning, setWithdrawRunning] = useState(false);
-  const [events, setEvents] = useState<WEvent[]>([]);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const refresh = useCallback(async (): Promise<void> => {
-    try {
-      const r = await api.gocoonStatus();
-      if (r.success) setStatus(r.data);
-    } catch {
-      /* keep last known status */
-    }
-  }, []);
-
-  const startWithdrawPoll = useCallback((): void => {
-    if (pollRef.current) clearInterval(pollRef.current);
-    pollRef.current = setInterval(async () => {
-      const s = await api.gocoonWithdrawStatus();
-      if (!s.success) return;
-      setEvents(s.data.events.map((e) => ({ stage: e.stage, status: e.status, message: e.message })));
-      if (s.data.done) {
-        if (pollRef.current) clearInterval(pollRef.current);
-        pollRef.current = null;
-        setWithdrawRunning(false);
-        setConfirmText('');
-        if (s.data.error) toast.error(s.data.error);
-        else toast.success('Withdraw complete');
-        void refresh();
-      }
-    }, 1500);
-  }, [refresh]);
-
-  useEffect(() => {
-    void refresh();
-    // Resume an in-flight withdraw after navigation / reload (the job lives server-side).
-    void (async () => {
-      try {
-        const s = await api.gocoonWithdrawStatus();
-        if (!s.success) return;
-        if (s.data.events.length > 0)
-          setEvents(s.data.events.map((e) => ({ stage: e.stage, status: e.status, message: e.message })));
-        if (s.data.running) {
-          setWithdrawRunning(true);
-          startWithdrawPoll();
-        }
-      } catch {
-        /* no in-flight withdraw */
-      }
-    })();
-    return () => {
-      if (pollRef.current) clearInterval(pollRef.current);
-    };
-  }, [refresh, startWithdrawPoll]);
 
   const w = status?.wallet ?? null;
   const running = !!status?.runner;
@@ -176,9 +108,7 @@ export function GocoonPanel() {
       const dest = withdrawDest.trim();
       if (!dest || !looksLikeTONDest(dest)) return;
       await api.gocoonWithdrawStart(dest);
-      setEvents([]);
-      setWithdrawRunning(true);
-      startWithdrawPoll();
+      trackWithdrawal();
     });
 
   const onStopRunner = (): Promise<void> =>

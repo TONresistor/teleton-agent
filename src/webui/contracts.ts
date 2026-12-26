@@ -139,3 +139,24 @@ export interface ConfigKeyData {
   category: ConfigCategory;
   description: string;
 }
+
+export interface ConversationChat {
+  id: string;
+  type: string;
+  title: string | null;
+  username: string | null;
+  message_count: number;
+  last_message_at: number | null;
+  last_message: string | null;
+}
+
+export interface ConversationMessage {
+  id: string;
+  chat_id: string;
+  sender_id: string | null;
+  text: string | null;
+  is_from_agent: number;
+  has_media: number;
+  media_type: string | null;
+  timestamp: number;
+}

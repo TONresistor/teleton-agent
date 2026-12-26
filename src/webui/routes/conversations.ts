@@ -1,3 +1,4 @@
+import type { ConversationChat, ConversationMessage } from "../contracts.js";
 import { Hono } from "hono";
 import type { WebUIServerDeps, APIResponse } from "../types.js";
 import { apiError } from "../http.js";
@@ -29,11 +30,7 @@ export function createConversationRoutes(deps: WebUIServerDeps) {
           ORDER BY last_message_at DESC NULLS LAST
         `
         )
-        .all() as Array<{
-        id: string;
-        title: string | null;
-        username: string | null;
-      }>;
+        .all() as ConversationChat[];
 
       // Resolve only the dashboard's visible conversations. Persist the result so
       // older chats keep their names when Telegram is temporarily unavailable.
@@ -136,7 +133,7 @@ export function createConversationRoutes(deps: WebUIServerDeps) {
           LIMIT ? OFFSET ?
         `
         )
-        .all(chatId, limit, offset);
+        .all(chatId, limit, offset) as ConversationMessage[];
 
       const response: APIResponse<typeof messages> = {
         success: true,

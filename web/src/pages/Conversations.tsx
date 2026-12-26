@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { api, ConversationChat, ConversationMessage } from '../lib/api';
-import { formatDate, errMsg } from '../lib/utils';
+import { api, ConversationChat } from '../lib/api';
+import { formatDate } from '../lib/utils';
 import { SearchBar } from '../components/SearchBar';
 import { PageTitle } from '../components/Layout';
 import { Markdown } from '../components/Markdown';
@@ -21,23 +21,13 @@ export function Conversations() {
   );
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<ConversationMessage[]>([]);
-  const [messagesLoading, setMessagesLoading] = useState(false);
-
-  const selectChat = async (chatId: string) => {
-    if (selectedId === chatId) return;
-    setSelectedId(chatId);
-    setMessages([]);
-    setMessagesLoading(true);
-    try {
-      const res = await api.getConversationMessages(chatId);
-      setMessages(res.data ?? []);
-    } catch (err) {
-      setError(errMsg(err));
-    } finally {
-      setMessagesLoading(false);
-    }
-  };
+  const {data: thread, loading: messagesLoading, error: threadError, setError: setThreadError} =
+    useResource(async () => {
+      if (!selectedId) return null;
+      const res = await api.getConversationMessages(selectedId);
+      return { chatId: selectedId, messages: res.data ?? [] };
+    }, [selectedId]);
+  const messages = thread && thread.chatId === selectedId ? thread.messages : [];
 
   const lowerFilter = filter.toLowerCase();
   const allChats = chats ?? [];
@@ -63,6 +53,7 @@ export function Conversations() {
 
       {error && <Alert type="error" message={error} onDismiss={() => setError(null)} style={{ marginBottom: '14px' }} />}
 
+      {threadError && <Alert type="error" message={threadError} onDismiss={() => setThreadError(null)} />}
       <div className="chat-layout">
         <aside className="chat-list-pane">
           <div className="chat-list-head">
@@ -92,7 +83,7 @@ export function Conversations() {
                     leadingClassName="chat-list-avatar"
                     title={name}
                     subtitle={`${chat.type} · ${chat.message_count} ${chat.message_count === 1 ? 'msg' : 'msgs'}`}
-                    onClick={() => selectChat(chat.id)}
+                    onClick={() => setSelectedId(chat.id)}
                   />
                 );
               })
