@@ -96,7 +96,7 @@
     "qrcode-terminal": "^0.12.0",
     "selfsigned": "^5.5.0",
     "sqlite-vec": "^0.1.7",
-    "telegram": "github:TONresistor/gramjs#a1914a5b1ed18cd5eaa9f129310e8062a54436c7",
+    "telegram": "github:TONresistor/gramjs#967c4e97a4994748e7df4107d5a14ad4f7b72c03",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
@@ -114,7 +114,6 @@
     "brace-expansion": "5.0.12",
     "esbuild": "0.28.1",
     "fast-uri": "3.1.9",
-    "htmlparser2": "11.0.0",
     "ip-address": "10.7.4",
     "nanoid": "3.3.18",
     "sharp": "0.35.5"

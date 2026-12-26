@@ -236,6 +236,7 @@ function renderBlock(block: Api.TypePageBlock): string {
     return quote([content, caption ? `— ${caption}` : ""].filter(Boolean).join("\n\n"));
   }
   if (block instanceof Api.PageBlockCover) return renderBlock(block.cover);
+  if (block instanceof Api.PageBlockGroup) return renderBlocks(block.blocks);
   if (block instanceof Api.PageBlockCollage || block instanceof Api.PageBlockSlideshow) {
     return [renderBlocks(block.items), renderCaption(block.caption)].filter(Boolean).join("\n\n");
   }
@@ -334,8 +335,13 @@ function classifyRichMessageBlock(block: Api.TypePageBlock): RichMessageMediaTyp
   if (block instanceof Api.PageBlockAudio) return "audio";
   if (block instanceof Api.PageBlockDocument) return "document";
   if (block instanceof Api.PageBlockCover) return classifyRichMessageBlock(block.cover);
-  if (block instanceof Api.PageBlockCollage || block instanceof Api.PageBlockSlideshow) {
-    for (const item of block.items) {
+  if (
+    block instanceof Api.PageBlockGroup ||
+    block instanceof Api.PageBlockCollage ||
+    block instanceof Api.PageBlockSlideshow
+  ) {
+    const items = block instanceof Api.PageBlockGroup ? block.blocks : block.items;
+    for (const item of items) {
       const mediaType = classifyRichMessageBlock(item);
       if (mediaType) return mediaType;
     }

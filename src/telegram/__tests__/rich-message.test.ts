@@ -29,6 +29,24 @@ function emptyCaption(): Api.PageCaption {
 }
 
 describe("Rich Message text extraction", () => {
+  it("preserves text order and detects media inside grouped blocks", () => {
+    const rich = new Api.RichMessage({
+      blocks: [
+        new Api.PageBlockGroup({
+          blocks: [
+            new Api.PageBlockParagraph({ text: plain("Preview") }),
+            new Api.PageBlockPhoto({ photoId: toLong(1), caption: emptyCaption() }),
+          ],
+        }),
+      ],
+      photos: [],
+      documents: [],
+    });
+    const grouped = message("", rich);
+    expect(renderTelegramMessageText(grouped)).toBe("Preview\n\n[Photo]");
+    expect(classifyTelegramRichMessageMedia(grouped)).toBe("photo");
+  });
+
   it("preserves TON address text in Layer 230 rich messages", () => {
     const rich = new Api.RichMessage({
       blocks: [
