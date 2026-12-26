@@ -110,6 +110,23 @@ describe("current product surfaces", () => {
     expect(documented).toEqual(registered);
   });
 
+  it("advertises one Telegram gift search with both statuses and all filters", () => {
+    const name = "telegram_search_gifts";
+    const entry = telegramTools.find(({ tool }) => tool.name === name);
+    expect(entry?.mode).toBe("user");
+    expect(entry?.tool.category).toBe("data-bearing");
+    expect(telegramTools.some(({ tool }) => tool.name === "telegram_get_resale_gifts")).toBe(false);
+    const source = readFileSync(join(ROOT, "docs-sdk/pages/tools-telegram.html"), "utf8");
+    const section = source.split(`<h3 id="${name}">`)[1].split("<h3")[0];
+    const fields = [...section.matchAll(/<tr><td><code>(\w+)<\/code>/g)].map((match) => match[1]);
+    expect(fields.sort()).toEqual(Object.keys(entry?.tool.parameters.properties ?? {}).sort());
+    for (const status of ["listed", "unlisted"])
+      expect(section).toContain(`<code>${status}</code>`);
+    for (const file of ["README.md", "TOOLS.md", "GETTING_STARTED.md"]) {
+      expect(readFileSync(join(ROOT, file), "utf8")).toContain(name);
+    }
+  });
+
   it("keeps scheduled task actions and parameters in sync with the Telegram catalog", () => {
     const name = "telegram_manage_scheduled_tasks";
     const source = readFileSync(join(ROOT, "docs-sdk/pages/tools-telegram.html"), "utf8");

@@ -8,7 +8,7 @@ import {
   telegramSetCollectiblePriceTool,
   telegramSetCollectiblePriceExecutor,
 } from "./set-collectible-price.js";
-import { telegramGetResaleGiftsTool, telegramGetResaleGiftsExecutor } from "./get-resale-gifts.js";
+import { telegramSearchGiftsTool, telegramSearchGiftsExecutor } from "./search-gifts.js";
 import { telegramBuyResaleGiftTool, telegramBuyResaleGiftExecutor } from "./buy-resale-gift.js";
 import { telegramSetGiftStatusTool, telegramSetGiftStatusExecutor } from "./set-gift-status.js";
 import {
@@ -51,8 +51,8 @@ export const tools: ToolEntry[] = [
     tags: ["finance"],
   },
   {
-    tool: telegramGetResaleGiftsTool,
-    executor: telegramGetResaleGiftsExecutor,
+    tool: telegramSearchGiftsTool,
+    executor: telegramSearchGiftsExecutor,
     mode: "user",
     tags: ["finance"],
   },

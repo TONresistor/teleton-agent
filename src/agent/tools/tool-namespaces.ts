@@ -55,7 +55,8 @@ const BUILTIN_NAMESPACE_RULES: NamespaceRule[] = [
   },
   {
     name: "telegram.gifts.market",
-    description: "Inspect Telegram gift catalogs, resale listings, collectibles, and valuations.",
+    description:
+      "Search Telegram gift catalogs, listed and unlisted collectibles, offers and valuations.",
     matches: (name) =>
       name.startsWith("telegram_") && (name.includes("gift") || name.includes("collectible")),
   },

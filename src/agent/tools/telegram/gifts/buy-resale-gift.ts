@@ -21,10 +21,10 @@ interface BuyResaleGiftParams {
 export const telegramBuyResaleGiftTool: Tool = {
   name: "telegram_buy_resale_gift",
   description:
-    "Buy a collectible from the resale marketplace using Stars. Get slug and priceStars from telegram_get_resale_gifts, then set maxPriceStars to the exact maximum approved by the owner.",
+    "Buy a collectible from the resale marketplace using Stars. Get slug and priceStars from telegram_search_gifts, then set maxPriceStars to the exact maximum approved by the owner.",
   parameters: Type.Object({
     slug: Type.String({
-      description: "The slug of the listing to purchase (from telegram_get_resale_gifts)",
+      description: "The slug of the listing to purchase (from telegram_search_gifts)",
     }),
     maxPriceStars: Type.Integer({
       description:

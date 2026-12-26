@@ -136,11 +136,11 @@
 | `telegram_get_my_gifts` | Get received Star Gifts |
 | `telegram_get_user_gifts` | List gifts publicly displayed on a user's profile via the Bot API |
 | `telegram_set_collectible_price` | Price a collectible on resale marketplace |
-| `telegram_get_resale_gifts` | Search resale listings across collections with filters, sorting, and pagination. Fragment supports one collection. |
+| `telegram_search_gifts` | Search listed or unlisted gifts by collection and attributes. Filter unlisted gifts by number or offer eligibility. Includes pagination and estimated USD change over seven days when available. |
 | `telegram_buy_resale_gift` | Buy a collectible from resale marketplace |
 | `telegram_set_gift_status` | Set a collectible as emoji status |
 | `telegram_get_collectible_info` | Get Fragment collectible info |
-| `telegram_get_unique_gift` | Look up a unique NFT gift by slug |
+| `telegram_get_unique_gift` | Look up a unique NFT gift by slug, including its estimated seven-day USD change when available. |
 | `telegram_get_unique_gift_value` | Appraise a unique NFT gift |
 | `telegram_send_gift_offer` | Send a buy offer on a unique NFT gift |
 | `telegram_resolve_gift_offer` | Accept or decline a gift offer |

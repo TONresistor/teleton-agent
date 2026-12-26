@@ -45,7 +45,7 @@
 
 | Category      | Tools | Description                                                    |
 | ------------- | ----- | -------------------------------------------------------------- |
-| Telegram      | 101   | Messages, media, chats, News search, polls, stickers, gifts, stars, stories |
+| Telegram      | 101   | Messages, media, chats, News search, polls, stickers, listed and unlisted gift search, stars, stories |
 | TON & Jettons | 15    | Wallet, send/receive, balances, prices, NFTs, DEX router       |
 | STON.fi DEX   | 5     | Swap, quote, search, trending, pools                           |
 | DeDust DEX    | 5     | Swap, quote, pools, prices, token analytics                    |
@@ -156,7 +156,7 @@ Teleton can run as a **user account** (MTProto) or a **Telegram bot** (Bot API).
 | **Dialogs/History** | Full access | Not available |
 | **Media sending** | All types | Photos only (v1) |
 | **Inline keyboards** | Via bot_token | Native |
-| **Stars/Gifts** | Full access | Gift catalog lookup |
+| **Stars/Gifts** | Full access, including `telegram_search_gifts` | Gift catalog lookup |
 | **Profile editing** | Yes | No |
 | **Scheduled tasks** | Yes | Not available |
 | **Setup** | `telegram.mode: "user"` | `telegram.mode: "bot"` |

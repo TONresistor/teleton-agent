@@ -186,7 +186,7 @@ Teleton has **147 always-registered tools**, plus 5 optional system tools:
 
 | Category | Count | Highlights |
 |----------|-------|------------|
-| **Telegram** | 101 | Messaging, media, chats, groups, News search, polls, stickers, gifts, stars, stories, contacts, folders, profile, memory, tasks |
+| **Telegram** | 101 | Messaging, media, chats, groups, News search, polls, stickers, listed and unlisted gift search, stars, stories, contacts, folders, profile, memory, tasks |
 | **TON & Jettons** | 15 | W5R1 wallet, send/receive TON & jettons, balances, prices, holders, history, charts, NFTs, DEX quotes |
 | **STON.fi DEX** | 5 | Swap, quote, search, trending tokens, liquidity pools |
 | **DeDust DEX** | 5 | Swap, quote, pools, prices, token info |
@@ -196,6 +196,8 @@ Teleton has **147 always-registered tools**, plus 5 optional system tools:
 | **Web** | 2 | Search and page extraction |
 | **Tool Search** | 2 | Semantic retrieval and stored tool results |
 | **System** *(optional)* | 5 | Exec (4) and TON Proxy status (1) |
+
+In user mode, try “Find unlisted Plush Pepe gifts with a Black backdrop that accept offers.” The agent uses `telegram_search_gifts` and shows Telegram’s estimated USD values and seven-day changes when available.
 
 To check a GRAM balance as an admin, provide a TON address in either mode. In user mode, try “What’s my current GRAM balance?” or “Check the GRAM balance for @username.” If Telegram returns no linked address, provide one directly. Ask for “the agent’s wallet balance” to check Teleton’s own wallet.
 

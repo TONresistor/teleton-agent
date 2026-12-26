@@ -881,22 +881,39 @@
                     </tbody>
                 </table></div>
 
-                <h3 id="telegram_get_resale_gifts"><code>telegram_get_resale_gifts</code></h3>
-                <p>Browse collectibles listed for resale on the marketplace.</p>
+                <h3 id="telegram_search_gifts"><code>telegram_search_gifts</code></h3>
+                <p>Search listed or unlisted collectible gifts in user mode. Supply exactly one of <code>collection</code>, <code>giftId</code> or <code>giftIds</code>. Use exact names for a single collection or decimal IDs across collections.</p>
                 <div class="table-wrapper"><table>
                     <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
                     <tbody>
-                        <tr><td><code>giftId</code></td><td>string?</td><td>Filter by gift type ID</td></tr>
-                        <tr><td><code>limit</code></td><td>number?</td><td>Max listings (default: 20)</td></tr>
+                        <tr><td><code>status</code></td><td>string?</td><td><code>listed</code> (default) or <code>unlisted</code></td></tr>
+                        <tr><td><code>collection</code></td><td>string?</td><td>Collection title, such as Plush Pepe, or a decimal ID</td></tr>
+                        <tr><td><code>giftId</code></td><td>string?</td><td>Single collection ID</td></tr>
+                        <tr><td><code>giftIds</code></td><td>string[]?</td><td>Collection IDs from <code>telegram_get_available_gifts</code></td></tr>
+                        <tr><td><code>model</code></td><td>string?</td><td>Model name or document ID</td></tr>
+                        <tr><td><code>pattern</code></td><td>string?</td><td>Pattern name or document ID</td></tr>
+                        <tr><td><code>backdrop</code></td><td>string or integer?</td><td>Backdrop name or ID</td></tr>
+                        <tr><td><code>attributes</code></td><td>object[]?</td><td>Filters with <code>type</code> and <code>id</code>. Use string IDs for models and patterns, integer IDs for backdrops. Supply each type here or in the corresponding field.</td></tr>
+                        <tr><td><code>number</code></td><td>integer?</td><td>Unlisted only. Exact collectible number.</td></tr>
+                        <tr><td><code>offerable</code></td><td>boolean?</td><td>Unlisted only. Set to true to request only gifts open to offers.</td></tr>
+                        <tr><td><code>market</code></td><td>string?</td><td>Listed only. <code>all</code> (default), <code>stars</code>, <code>ton</code> or <code>fragment</code>. Fragment supports one collection.</td></tr>
+                        <tr><td><code>query</code></td><td>string?</td><td>Text search for listed gifts outside Fragment</td></tr>
+                        <tr><td><code>sort</code></td><td>string?</td><td>Listed only. <code>recent</code>, <code>price_asc</code>, <code>price_desc</code>, <code>number_asc</code> or <code>number_desc</code>. Fragment excludes descending sorts.</td></tr>
+                        <tr><td><code>sortByPrice</code></td><td>boolean?</td><td>Listed only. Legacy ascending price sort when <code>sort</code> is omitted.</td></tr>
+                        <tr><td><code>limit</code></td><td>integer?</td><td>Page size from 1 to 100, default 30</td></tr>
+                        <tr><td><code>cursor</code></td><td>string?</td><td>Use the previous <code>nextCursor</code> with the same status, filters and sort.</td></tr>
                     </tbody>
                 </table></div>
+                <p>Both modes return <code>listings</code>. Telegram estimates appear as <code>valueUsd</code>, <code>valueWeekAgoUsd</code> and <code>change7dPct</code>. The percentage requires both values and a positive baseline. Minimum offers differ from sale prices. Unlisted results never suggest a direct purchase.</p>
+                <p id="telegram_get_resale_gifts">Existing calls to <code>telegram_get_resale_gifts</code> still work and default to listed gifts.</p>
 
                 <h3 id="telegram_buy_resale_gift"><code>telegram_buy_resale_gift</code></h3>
-                <p>Buy a collectible from the resale marketplace.</p>
+                <p>Buy a listed gift with Stars only when the owner has approved a maximum price.</p>
                 <div class="table-wrapper"><table>
                     <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
                     <tbody>
-                        <tr><td><code>giftId</code></td><td>string</td><td>Listing ID from <code>telegram_get_resale_gifts</code></td></tr>
+                        <tr><td><code>slug</code></td><td>string</td><td>Listing slug from <code>telegram_search_gifts</code> with <code>canBuyWithStars=true</code></td></tr>
+                        <tr><td><code>maxPriceStars</code></td><td>integer</td><td>Maximum approved price in Stars</td></tr>
                     </tbody>
                 </table></div>
 
@@ -920,7 +937,7 @@
                 </table></div>
 
                 <h3 id="telegram_get_unique_gift"><code>telegram_get_unique_gift</code></h3>
-                <p>Look up a unique NFT gift by its slug.</p>
+                <p>Look up a unique NFT gift by its slug, including USD estimates and seven-day change when available.</p>
                 <div class="table-wrapper"><table>
                     <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
                     <tbody>

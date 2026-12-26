@@ -1,3 +1,4 @@
+import { giftValuation } from "./gift-valuation.js";
 import { Type } from "@sinclair/typebox";
 import { Api } from "telegram";
 import type { Tool, ToolExecutor, ToolResult } from "../../types.js";
@@ -15,7 +16,7 @@ interface GetUniqueGiftParams {
 export const telegramGetUniqueGiftTool: Tool = {
   name: "telegram_get_unique_gift",
   description:
-    "Look up a unique collectible NFT gift by its slug (from t.me/nft/<slug>). Returns its owner, attributes, availability, resale prices, and on-chain sale details.",
+    "Look up a unique collectible NFT gift by its slug (from t.me/nft/<slug>). Returns its owner, attributes, availability, resale prices, on-chain sale details and estimated 7-day USD change when available.",
   category: "data-bearing",
   parameters: Type.Object({
     slug: Type.String({
@@ -71,6 +72,8 @@ export const telegramGetUniqueGiftExecutor: ToolExecutor<GetUniqueGiftParams> = 
           rarityPercent:
             "rarity" in attr && "permille" in attr.rarity ? attr.rarity.permille / 10 : undefined,
         })),
+        ...giftValuation(gift),
+        offerMinStars: gift.offerMinStars,
         resellPrices: (gift.resellAmount || [])
           .map(readStarsAmount)
           .filter((price) => price !== undefined),

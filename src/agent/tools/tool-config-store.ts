@@ -8,6 +8,13 @@ import {
   type ToolConfig,
 } from "../../memory/tool-config.js";
 
+// Saved tasks and permissions can outlive the name advertised to the model.
+const renamedTools = new Map([["telegram_get_resale_gifts", "telegram_search_gifts"]]);
+
+export function canonicalToolName(name: string): string {
+  return renamedTools.get(name) ?? name;
+}
+
 export class ToolConfigStore {
   private toolConfigs = new Map<string, ToolConfig>();
   private db: Database.Database | null = null;
@@ -54,6 +61,14 @@ export class ToolConfigStore {
   load(db: Database.Database): void {
     this.db = db;
     this.toolConfigs = loadAllToolConfigs(db);
+    // Copy existing restrictions before seeding defaults. Keep the old row for downgrades.
+    for (const [legacy, name] of renamedTools) {
+      const previous = this.toolConfigs.get(legacy);
+      if (previous && this.tools.has(name) && !this.toolConfigs.has(name)) {
+        saveToolConfig(db, name, previous.level, previous.updatedBy ?? undefined);
+        this.toolConfigs.set(name, { ...previous, toolName: name });
+      }
+    }
     // Seed DB with defaults for tools that don't have config yet
     this.seed(this.tools.keys());
     // Security floors are code invariants, not user-configurable defaults. Clamp

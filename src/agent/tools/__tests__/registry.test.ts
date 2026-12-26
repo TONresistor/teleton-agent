@@ -83,6 +83,37 @@ describe("ToolRegistry", () => {
     db.close();
   });
 
+  it("keeps old gift search calls and permissions without advertising a second tool", async () => {
+    const previous = "telegram_get_resale_gifts";
+    const current = "telegram_search_gifts";
+    const executor = createMockExecutor();
+    registry.register(createMockTool(current, "data-bearing"), executor, undefined, "user");
+    db.prepare("INSERT INTO tool_config (tool_name, scope_level) VALUES (?, 'off')").run(previous);
+    registry.loadConfigFromDB(db);
+
+    const call: ToolCall = {
+      type: "toolCall",
+      id: "saved",
+      name: previous,
+      arguments: { message: "test" },
+    };
+    expect(registry.getAll().map((tool) => tool.name)).toEqual([current]);
+    expect(registry.getToolCategory(previous)).toBe("data-bearing");
+    expect(registry.getToolSchema(previous)).toBe(registry.getToolSchema(current));
+    expect(registry.passesFilters(current, false)).toBe(false);
+    expect((await registry.execute(call, mockContext)).success).toBe(false);
+    expect(executor).not.toHaveBeenCalled();
+
+    expect(registry.updateToolLevel(previous, "all")).toBe(true);
+    registry.loadConfigFromDB(db);
+    expect((await registry.execute(call, mockContext)).success).toBe(true);
+    expect(executor).toHaveBeenCalledOnce();
+    expect(call.name).toBe(previous);
+    registry.setMode("bot");
+    expect((await registry.execute(call, mockContext)).success).toBe(false);
+    expect(executor).toHaveBeenCalledOnce();
+  });
+
   // ---------- Basic registration ----------
 
   describe("register()", () => {

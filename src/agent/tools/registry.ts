@@ -18,7 +18,7 @@ import type {
 import type { EmbeddingProvider } from "../../memory/embeddings/provider.js";
 import type { ModulePermissions } from "./module-permissions.js";
 import type Database from "better-sqlite3";
-import { ToolConfigStore } from "./tool-config-store.js";
+import { canonicalToolName, ToolConfigStore } from "./tool-config-store.js";
 import { enforceMinimumAccess, scopeToLevel, levelToScope } from "./scope.js";
 import type { ToolIndex } from "./tool-index.js";
 import { getErrorMessage } from "../../utils/errors.js";
@@ -111,7 +111,7 @@ export class ToolRegistry {
     _requiresApproval = false,
     allowFrom?: readonly number[]
   ): void {
-    if (this.tools.has(tool.name)) {
+    if (this.has(tool.name)) {
       throw new Error(`Tool "${tool.name}" is already registered`);
     }
     this.insertTool(tool.name, {
@@ -209,7 +209,9 @@ export class ToolRegistry {
   }
 
   async execute(toolCall: ToolCall, context: ToolContext): Promise<ToolResult> {
-    const registered = this.tools.get(toolCall.name);
+    const name = canonicalToolName(toolCall.name);
+    if (name !== toolCall.name) toolCall = { ...toolCall, name };
+    const registered = this.tools.get(name);
 
     if (!registered) {
       return {
@@ -275,7 +277,7 @@ export class ToolRegistry {
   }
 
   has(name: string): boolean {
-    return this.tools.has(name);
+    return this.tools.has(canonicalToolName(name));
   }
 
   get count(): number {
@@ -283,7 +285,7 @@ export class ToolRegistry {
   }
 
   getToolCategory(name: string): "data-bearing" | "action" | undefined {
-    const registered = this.tools.get(name);
+    const registered = this.tools.get(canonicalToolName(name));
     return registered?.tool.category;
   }
 
@@ -316,14 +318,14 @@ export class ToolRegistry {
    * Check if a tool is enabled (i.e. not off).
    */
   isToolEnabled(toolName: string): boolean {
-    return this.getEffectiveLevel(toolName) !== "off";
+    return this.getEffectiveLevel(canonicalToolName(toolName)) !== "off";
   }
 
   /**
    * Update a tool's access level (primary writer).
    */
   updateToolLevel(toolName: string, level: ToolAccessLevel, updatedBy?: number): boolean {
-    if (!this.configs.update(toolName, level, updatedBy)) return false;
+    if (!this.configs.update(canonicalToolName(toolName), level, updatedBy)) return false;
     this.toolArrayCache = null;
 
     return true;
@@ -334,6 +336,7 @@ export class ToolRegistry {
    * off; re-enabling an off tool restores its code-declared default.
    */
   setToolEnabled(toolName: string, enabled: boolean, updatedBy?: number): boolean {
+    toolName = canonicalToolName(toolName);
     if (!this.tools.has(toolName)) return false;
 
     let next: ToolAccessLevel;
@@ -358,6 +361,7 @@ export class ToolRegistry {
    * Get a tool's effective access level (DB override or code default).
    */
   getToolConfig(toolName: string): { level: ToolAccessLevel } | null {
+    toolName = canonicalToolName(toolName);
     if (!this.tools.has(toolName)) return null;
     return { level: this.getEffectiveLevel(toolName) };
   }
@@ -383,7 +387,7 @@ export class ToolRegistry {
 
     const names: string[] = [];
     for (const { tool, executor, scope, mode, minimumAccess } of tools) {
-      if (this.tools.has(tool.name)) continue;
+      if (this.has(tool.name)) continue;
       this.insertTool(tool.name, {
         tool,
         executor,
@@ -431,7 +435,7 @@ export class ToolRegistry {
     const names: string[] = [];
     for (const { tool, executor, scope, mode, minimumAccess } of newTools) {
       // Prevent overwriting core/other-plugin tools
-      if (this.tools.has(tool.name) && !previousNames.has(tool.name)) {
+      if (this.has(tool.name) && !previousNames.has(tool.name)) {
         log.warn(
           `Plugin "${pluginName}" tried to overwrite existing tool "${tool.name}" — skipped`
         );
@@ -504,7 +508,7 @@ export class ToolRegistry {
    * Used by tool_search executor to provide full schemas to the LLM.
    */
   getToolSchema(name: string): TSchema | null {
-    const registered = this.tools.get(name);
+    const registered = this.tools.get(canonicalToolName(name));
     return registered?.tool.parameters ?? null;
   }
 
@@ -519,6 +523,7 @@ export class ToolRegistry {
     isAdmin?: boolean,
     senderId?: number
   ): boolean {
+    name = canonicalToolName(name);
     if (!this.tools.has(name)) return false;
     return this.checkAccess(name, { isGroup, isAdmin: isAdmin ?? false, senderId, chatId }).ok;
   }
