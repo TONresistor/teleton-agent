@@ -77,7 +77,31 @@ export interface SecretsSDK {
  * sdk.storage.set("api_result", data, { ttl: 300_000 });
  * ```
  */
+export type StorageReadOnlyResult<T> =
+  | { readonly status: "FOUND"; readonly value: T; readonly expiresAt: number | null }
+  | { readonly status: "MISSING"; readonly value: undefined; readonly expiresAt: null }
+  | { readonly status: "EXPIRED"; readonly value: undefined; readonly expiresAt: number };
+
+/**
+ * Simple key-value storage for plugins.
+ *
+ * Alternative to raw SQL for simple persistence needs.
+ * Uses an auto-created `_kv` table in the plugin's isolated DB.
+ * No `migrate()` export required — table is created automatically.
+ *
+ * Values are JSON-serialized. Optional TTL for auto-expiration.
+ */
 export interface StorageSDK {
+  /**
+   * Read a value without triggering lazy cleanup or deleting expired rows.
+   * Expired rows are reported as EXPIRED and remain unchanged in SQLite.
+   */
+  getReadOnly<T>(key: string): StorageReadOnlyResult<T>;
+  /**
+   * Read several keys in one SELECT-only snapshot without lazy cleanup or deletion.
+   * Each requested key is present in the result, including MISSING and EXPIRED states.
+   */
+  getReadOnlyMany(keys: readonly string[]): Readonly<Record<string, StorageReadOnlyResult<unknown>>>;
   /** Get a value by key. Returns undefined if not found or expired. */
   get<T>(key: string): T | undefined;
   /** Set a value. Optional TTL in milliseconds for auto-expiration. */

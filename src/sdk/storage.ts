@@ -13,7 +13,7 @@
  */
 
 import type Database from "better-sqlite3";
-import type { StorageSDK } from "@teleton-agent/sdk";
+import type { StorageSDK, StorageReadOnlyResult } from "@teleton-agent/sdk";
 import { PluginSDKError } from "@teleton-agent/sdk";
 import { getErrorMessage } from "../utils/errors.js";
 
@@ -50,7 +50,53 @@ export function createStorageSDK(db: Database.Database): StorageSDK {
     }
   }
 
+  const readOnlyMany = (keys: readonly string[]): Record<string, StorageReadOnlyResult<unknown>> => {
+    if (!Array.isArray(keys) || keys.some((key) => typeof key !== "string")) {
+      throw new PluginSDKError("Read-only keys must be an array of strings", "INVALID_INPUT");
+    }
+    const uniqueKeys = [...new Set(keys)];
+    if (uniqueKeys.length === 0) return {};
+    const placeholders = uniqueKeys.map(() => "?").join(", ");
+    const rows = db
+      .prepare("SELECT key, value, expires_at FROM " + KV_TABLE + " WHERE key IN (" + placeholders + ")")
+      .all(...uniqueKeys) as Array<{ key: string; value: string; expires_at: number | null }>;
+    const byKey = new Map(rows.map((row) => [row.key, row]));
+    const now = Date.now();
+    const result = Object.create(null) as Record<string, StorageReadOnlyResult<unknown>>;
+    for (const key of uniqueKeys) {
+      const row = byKey.get(key);
+      if (!row) {
+        result[key] = { status: "MISSING", value: undefined, expiresAt: null };
+      } else if (row.expires_at !== null && row.expires_at <= now) {
+        result[key] = { status: "EXPIRED", value: undefined, expiresAt: row.expires_at };
+      } else {
+        let value: unknown;
+        try {
+          value = JSON.parse(row.value);
+        } catch {
+          value = row.value;
+        }
+        result[key] = { status: "FOUND", value, expiresAt: row.expires_at };
+      }
+    }
+    return result;
+  };
+
   return {
+    getReadOnly<T>(key: string): StorageReadOnlyResult<T> {
+      // Deliberately SELECT-only: unlike get(), this never runs probabilistic
+      // cleanup and never deletes an individually expired row.
+      return Object.freeze(readOnlyMany([key])[key]) as StorageReadOnlyResult<T>;
+    },
+
+    getReadOnlyMany(keys: readonly string[]): Readonly<Record<string, StorageReadOnlyResult<unknown>>> {
+      // One SELECT gives callers a consistent point-in-time key snapshot.
+      // Freeze the map and result envelopes; parsed JSON payloads remain ordinary values.
+      const snapshot = readOnlyMany(keys);
+      for (const result of Object.values(snapshot)) Object.freeze(result);
+      return Object.freeze(snapshot);
+    },
+
     get<T>(key: string): T | undefined {
       maybeCleanup();
       const row = stmtGet.get(key) as { value: string; expires_at: number | null } | undefined;
