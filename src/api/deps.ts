@@ -10,7 +10,7 @@ import type { UserHookEvaluator } from "../agent/hooks/user-hook-evaluator.js";
 import type { MarketplaceDeps } from "../webui/types.js";
 import { HTTPException } from "hono/http-exception";
 
-export interface ApiServerDeps {
+export interface ApiServerDeps extends Pick<WebUIServerDeps, "reloadConfig" | "applyConfigKey"> {
   agent?: AgentRuntime | null;
   bridge?: ITelegramBridge | null;
   memory?: {
@@ -40,6 +40,8 @@ export function createDepsAdapter(apiDeps: ApiServerDeps): WebUIServerDeps {
 
       // These are always available
       if (
+        prop === "reloadConfig" ||
+        prop === "applyConfigKey" ||
         prop === "config" ||
         prop === "configPath" ||
         prop === "lifecycle" ||

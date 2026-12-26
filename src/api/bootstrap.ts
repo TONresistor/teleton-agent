@@ -65,6 +65,7 @@ export async function startApiOnly(options: { config?: string; apiPort?: string 
 
       // Update API server deps with real objects
       server.updateDeps({
+        ...appInstance.getConfigBindings(),
         agent: appInstance.getAgent(),
         bridge: appInstance.getBridge(),
         memory: appInstance.getMemory(),
@@ -81,6 +82,8 @@ export async function startApiOnly(options: { config?: string; apiPort?: string 
 
         // Reset deps to null so routes return 503
         server.updateDeps({
+          reloadConfig: undefined,
+          applyConfigKey: undefined,
           agent: null,
           bridge: null,
           memory: null,

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, afterAll } from "vitest";
-import { existsSync, mkdirSync, writeFileSync, unlinkSync, rmdirSync } from "fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync, rmdirSync } from "fs";
+import { saveConfigChanges, setConfigValue } from "../changes.js";
 import { dirname, join } from "path";
 import { tmpdir, homedir } from "os";
 import {
@@ -235,6 +236,27 @@ describe("Config Loader", () => {
 
   afterAll(() => {
     cleanupTestFiles();
+  });
+
+  it("restores the exact YAML and all applied values when a live update fails", () => {
+    const source = "# Preserve the operator's comments\n" + MINIMAL_CONFIG;
+    writeTestConfig(source);
+    const config = loadConfig(TEST_CONFIG_PATH);
+    const initial = structuredClone(config);
+    const owner = {
+      configPath: TEST_CONFIG_PATH,
+      agent: { getConfig: () => config },
+      reloadConfig: () => loadConfig(TEST_CONFIG_PATH),
+      applyConfigKey(key: string, value: unknown) {
+        setConfigValue(config, key, value);
+        if (key === "agent.max_tokens" && value === 512) throw new Error("apply failed");
+      },
+    };
+    expect(() =>
+      saveConfigChanges(owner, { "agent.temperature": 0.3, "agent.max_tokens": 512 })
+    ).toThrow("apply failed");
+    expect(config).toEqual(initial);
+    expect(readFileSync(TEST_CONFIG_PATH, "utf8")).toBe(source);
   });
 
   // ─── Path Expansion Tests ──────────────────────────────────────────────────

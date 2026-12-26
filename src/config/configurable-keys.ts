@@ -697,59 +697,66 @@ function assertSafePath(parts: string[]): void {
   }
 }
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- generic config traversal requires any for dynamic dot-notation paths */
-export function getNestedValue(obj: Record<string, any>, path: string): unknown {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object";
+}
+
+export function getNestedValue(obj: object, path: string): unknown {
   const parts = path.split(".");
   assertSafePath(parts);
-  let current: any = obj;
+  let current: unknown = obj;
   for (const part of parts) {
-    if (current == null || typeof current !== "object") return undefined;
+    if (!isRecord(current)) return undefined;
     current = current[part];
   }
   return current;
 }
 
-export function setNestedValue(obj: Record<string, any>, path: string, value: unknown): void {
+export function setNestedValue(obj: Record<string, unknown>, path: string, value: unknown): void {
   const parts = path.split(".");
   assertSafePath(parts);
-  let current: any = obj;
-  for (let i = 0; i < parts.length - 1; i++) {
-    if (current[parts[i]] == null || typeof current[parts[i]] !== "object") {
-      current[parts[i]] = {};
-    }
-    current = current[parts[i]];
+  let current = obj;
+  for (const key of parts.slice(0, -1)) {
+    const child = current[key];
+    if (isRecord(child)) current = child;
+    else current = current[key] = {};
   }
   current[parts[parts.length - 1]] = value;
 }
 
-export function deleteNestedValue(obj: Record<string, any>, path: string): void {
+export function deleteNestedValue(obj: object, path: string): void {
   const parts = path.split(".");
   assertSafePath(parts);
-  let current: any = obj;
-  for (let i = 0; i < parts.length - 1; i++) {
-    if (current == null || typeof current !== "object") return;
-    current = current[parts[i]];
+  let current: unknown = obj;
+  for (const key of parts.slice(0, -1)) {
+    if (!isRecord(current)) return;
+    current = current[key];
   }
-  if (current != null && typeof current === "object") {
-    delete current[parts[parts.length - 1]];
-  }
+  if (isRecord(current)) delete current[parts[parts.length - 1]];
 }
-/* eslint-enable @typescript-eslint/no-explicit-any */
 
 // ── Raw YAML read/write (preserves ~ paths, no expansion) ─────────────
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- YAML parse returns arbitrary structure
-export function readRawConfig(configPath: string): Record<string, any> {
+export function readRawConfig(configPath: string) {
+  return readConfigSnapshot(configPath).raw;
+}
+
+/** Keep the original YAML for rollback, including comments and modification metadata. */
+export function readConfigSnapshot(configPath: string) {
   const fullPath = expandPath(configPath);
   if (!existsSync(fullPath)) {
     throw new Error(`Config file not found: ${fullPath}\nRun 'teleton setup' to create one.`);
   }
-  const raw = parse(readFileSync(fullPath, "utf-8"));
+  const source = readFileSync(fullPath, "utf-8");
+  const raw = parse(source);
   if (!raw || typeof raw !== "object") {
     throw new Error(`Invalid config file: ${fullPath}`);
   }
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- YAML parse returns arbitrary structure
-  return raw as Record<string, any>;
+  return {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- unvalidated YAML at the file boundary
+    raw: raw as Record<string, any>,
+    restore: () => writePrivateFileAtomic(fullPath, source),
+  };
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- YAML config is untyped at this layer

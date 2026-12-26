@@ -10,15 +10,19 @@ vi.mock("../../utils/logger.js", () => ({
   })),
 }));
 
-// Mock readRawConfig and writeRawConfig, keep everything else real
 const mockReadRawConfig = vi.fn();
 const mockWriteRawConfig = vi.fn();
+const restoreConfig = vi.fn();
 
 vi.mock("../../config/configurable-keys.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../config/configurable-keys.js")>();
   return {
     ...actual,
     readRawConfig: (...args: any[]) => mockReadRawConfig(...args),
+    readConfigSnapshot: (path: string) => ({
+      raw: structuredClone(mockReadRawConfig(path)),
+      restore: restoreConfig,
+    }),
     writeRawConfig: (...args: any[]) => mockWriteRawConfig(...args),
   };
 });
@@ -68,6 +72,21 @@ describe("Config side-effects on PUT/DELETE", () => {
     app = createTestApp({ agent: { api_key: "sk-test" } });
     mockReadRawConfig.mockReturnValue({ agent: { api_key: "sk-test" } });
     mockWriteRawConfig.mockImplementation(() => {});
+  });
+
+  it("applies the effective key to clients when the environment overrides YAML", async () => {
+    const applyConfigKey = vi.fn();
+    app = createTestApp(
+      {},
+      { reloadConfig: () => ({ toncenter_api_key: "environment" }), applyConfigKey }
+    );
+    const res = await app.request("/api/config/toncenter_api_key", {
+      method: "PUT",
+      body: JSON.stringify({ value: "configured-value" }),
+    });
+    expect(res.status).toBe(200);
+    expect(applyConfigKey).toHaveBeenCalledWith("toncenter_api_key", "environment");
+    expect(mockSetToncenterApiKey).toHaveBeenCalledWith("environment");
   });
 
   it("PUT tonapi_key calls setTonapiKey", async () => {
@@ -227,7 +246,7 @@ describe("Config side-effects on PUT/DELETE", () => {
         throw new Error("apply failed");
       });
       expect((await change({ value: "anthropic", apiKey: "sk-ant-test-key" })).status).toBe(500);
-      expect(mockWriteRawConfig.mock.calls[1][0].agent).toEqual(original);
+      expect(restoreConfig).toHaveBeenCalledOnce();
       expect(applyConfigKey).toHaveBeenLastCalledWith("agent", original);
     });
 

@@ -34,7 +34,7 @@ import { ProviderRuntime } from "./app/provider-runtime.js";
 import { createServerDeps } from "./app/server-deps.js";
 import { MessagePipeline } from "./app/message-pipeline.js";
 import { AgentLifecycleController } from "./app/agent-lifecycle-controller.js";
-import { deleteNestedValue, setNestedValue } from "./config/configurable-keys.js";
+import { setConfigValue } from "./config/changes.js";
 
 const log = createLogger("App");
 
@@ -75,16 +75,20 @@ export class TeletonApp {
       userHookEvaluator: this.userHookEvaluator,
       rewireHooks: () => this.messagePipeline?.wirePluginEventHooks(),
       stopGocoonRunner: () => this.stopGocoonRunner(),
-      reloadConfig: () => loadConfig(this.configPath),
-      applyConfigKey: (key, value) => this.applyHotConfigKey(key, value),
+      ...this.getConfigBindings(),
       getHookRegistry: () => this.agentLifecycleController.getHookRegistry(),
     });
   }
 
+  getConfigBindings() {
+    return {
+      reloadConfig: () => loadConfig(this.configPath),
+      applyConfigKey: (key: string, value: unknown) => this.applyHotConfigKey(key, value),
+    };
+  }
+
   private applyHotConfigKey(key: string, value: unknown): void {
-    const runtimeConfig = this.config as unknown as Record<string, unknown>;
-    if (value === undefined) deleteNestedValue(runtimeConfig, key);
-    else setNestedValue(runtimeConfig, key, value);
+    setConfigValue(this.config, key, value);
 
     this.providerRuntime.updateConfig(this.config);
     this.agent.updateConfig(this.config);
@@ -382,7 +386,8 @@ ${blue}  ┌──────────────────────�
       this.agent,
       this.configPath,
       modulePermissions,
-      registry
+      registry,
+      this.getConfigBindings()
     );
     return {
       messageHandler,

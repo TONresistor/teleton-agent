@@ -18,6 +18,10 @@ vi.mock("../../config/configurable-keys.js", async (importOriginal) => {
   return {
     ...actual,
     readRawConfig: (...args: any[]) => mockReadRawConfig(...args),
+    readConfigSnapshot: (path: string) => ({
+      raw: structuredClone(mockReadRawConfig(path)),
+      restore: vi.fn(),
+    }),
     writeRawConfig: (...args: any[]) => mockWriteRawConfig(...args),
   };
 });
@@ -70,6 +74,28 @@ describe("PUT /api/tools/rag — persistence", () => {
     app = createTestApp(config);
     mockReadRawConfig.mockReturnValue({ tool_rag: { enabled: false, top_k: 20 } });
     mockWriteRawConfig.mockImplementation(() => {});
+  });
+
+  it("rejects a bad second field without applying the first", async () => {
+    const res = await app.request("/api/tools/rag", {
+      method: "PUT",
+      body: JSON.stringify({ enabled: true, topK: 1 }),
+    });
+    expect(res.status).toBe(400);
+    expect(config).toEqual(defaultConfig());
+    expect(mockWriteRawConfig).not.toHaveBeenCalled();
+  });
+
+  it("preserves live settings on write failure", async () => {
+    mockWriteRawConfig.mockImplementationOnce(() => {
+      throw new Error("write failed");
+    });
+    const res = await app.request("/api/tools/rag", {
+      method: "PUT",
+      body: JSON.stringify({ enabled: true }),
+    });
+    expect(res.status).toBe(500);
+    expect(config).toEqual(defaultConfig());
   });
 
   it("persists enabled change to YAML", async () => {

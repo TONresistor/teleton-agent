@@ -1,3 +1,4 @@
+import { parseConfigValue } from "../../config/changes.js";
 import { getDefaultConfigPath } from "../../config/loader.js";
 import { createPrompter, CancelledError } from "../prompts.js";
 import {
@@ -24,6 +25,14 @@ function requireWhitelisted(key: string): ConfigKeyMeta {
 
 // ── Actions ────────────────────────────────────────────────────────────
 
+function parseCliValue(key: string, input: string): unknown {
+  if (CONFIGURABLE_KEYS[key].type !== "array") return parseConfigValue(key, input);
+  const values = input.trim().startsWith("[")
+    ? JSON.parse(input)
+    : input.split(",").map((item) => item.trim());
+  return parseConfigValue(key, values);
+}
+
 async function actionSet(
   key: string,
   value: string | undefined,
@@ -34,25 +43,21 @@ async function actionSet(
   if (!value) {
     const prompter = createPrompter();
     try {
-      if (meta.sensitive) {
-        value = await prompter.password({
-          message: `Enter value for ${key}:`,
-          validate: (v) => {
-            if (!v) return "Value is required";
-            const err = meta.validate(v);
-            return err ? new Error(err) : undefined;
-          },
-        });
-      } else {
-        value = await prompter.text({
-          message: `Enter value for ${key}:`,
-          validate: (v) => {
-            if (!v) return "Value is required";
-            const err = meta.validate(v);
-            return err ? new Error(err) : undefined;
-          },
-        });
-      }
+      const prompt = meta.sensitive
+        ? prompter.password.bind(prompter)
+        : prompter.text.bind(prompter);
+      value = await prompt({
+        message: `Enter value for ${key}:`,
+        validate: (v) => {
+          if (!v) return "Value is required";
+          try {
+            parseCliValue(key, v);
+            return undefined;
+          } catch (error) {
+            return error instanceof Error ? error : new Error(String(error));
+          }
+        },
+      });
     } catch (error) {
       if (error instanceof CancelledError) {
         console.log("Cancelled.");
@@ -62,14 +67,9 @@ async function actionSet(
     }
   }
 
-  const err = meta.validate(value);
-  if (err) {
-    console.error(`Invalid value for ${key}: ${err}`);
-    process.exit(1);
-  }
-
+  const parsed = parseCliValue(key, value);
   const raw = readRawConfig(configPath);
-  setNestedValue(raw, key, meta.parse(value));
+  setNestedValue(raw, key, parsed);
   writeRawConfig(raw, configPath);
   console.log(`✓ ${key} = ${meta.mask(value)}`);
 }

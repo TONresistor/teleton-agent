@@ -8,7 +8,7 @@ import {
   type ToolAccessLevel,
 } from "../../agent/tools/scope.js";
 import { apiError } from "../http.js";
-import { readRawConfig, setNestedValue, writeRawConfig } from "../../config/configurable-keys.js";
+import { saveConfigChanges } from "../../config/changes.js";
 
 const VALID_SCOPES: readonly ToolScope[] = [
   "always",
@@ -107,42 +107,32 @@ export function createToolsRoutes(deps: WebUIServerDeps) {
         skipUnlimitedProviders?: boolean;
       };
 
-      if (enabled !== undefined) {
-        config.tool_rag.enabled = enabled;
+      if (
+        (enabled !== undefined && typeof enabled !== "boolean") ||
+        (skipUnlimitedProviders !== undefined && typeof skipUnlimitedProviders !== "boolean")
+      ) {
+        return apiError(c, "Expected boolean RAG options", 400);
       }
-      if (topK !== undefined) {
-        if (topK < 5 || topK > 200) {
-          return c.json({ success: false, error: "topK must be between 5 and 200" }, 400);
-        }
-        config.tool_rag.top_k = topK;
+      if (topK !== undefined && (!Number.isInteger(topK) || topK < 5 || topK > 200)) {
+        return apiError(c, "topK must be between 5 and 200", 400);
       }
-      if (alwaysInclude !== undefined) {
-        if (
-          !Array.isArray(alwaysInclude) ||
-          alwaysInclude.some((s) => typeof s !== "string" || s.length === 0)
-        ) {
-          return c.json(
-            { success: false, error: "alwaysInclude must be an array of non-empty strings" },
-            400
-          );
-        }
-        config.tool_rag.always_include = alwaysInclude;
+      if (
+        alwaysInclude !== undefined &&
+        (!Array.isArray(alwaysInclude) ||
+          alwaysInclude.some((s) => typeof s !== "string" || !s.length))
+      ) {
+        return apiError(c, "alwaysInclude must be an array of non-empty strings", 400);
       }
-      if (skipUnlimitedProviders !== undefined) {
-        config.tool_rag.skip_unlimited_providers = skipUnlimitedProviders;
-      }
-
-      // Persist to YAML
-      const raw = readRawConfig(deps.configPath);
-      setNestedValue(raw, "tool_rag.enabled", config.tool_rag.enabled);
-      setNestedValue(raw, "tool_rag.top_k", config.tool_rag.top_k);
-      setNestedValue(raw, "tool_rag.always_include", config.tool_rag.always_include);
-      setNestedValue(
-        raw,
-        "tool_rag.skip_unlimited_providers",
-        config.tool_rag.skip_unlimited_providers
-      );
-      writeRawConfig(raw, deps.configPath);
+      saveConfigChanges(deps, {
+        tool_rag: {
+          ...config.tool_rag,
+          enabled: enabled ?? config.tool_rag.enabled,
+          top_k: topK ?? config.tool_rag.top_k,
+          always_include: alwaysInclude ?? config.tool_rag.always_include,
+          skip_unlimited_providers:
+            skipUnlimitedProviders ?? config.tool_rag.skip_unlimited_providers,
+        },
+      });
 
       const toolIndex = deps.toolRegistry.getToolIndex();
       const response: APIResponse = {

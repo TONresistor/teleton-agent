@@ -10,7 +10,6 @@ vi.mock("../../utils/logger.js", () => ({
   })),
 }));
 
-// Mock readRawConfig and writeRawConfig, keep everything else real
 const mockReadRawConfig = vi.fn();
 const mockWriteRawConfig = vi.fn();
 
@@ -19,6 +18,10 @@ vi.mock("../../config/configurable-keys.js", async (importOriginal) => {
   return {
     ...actual,
     readRawConfig: (...args: any[]) => mockReadRawConfig(...args),
+    readConfigSnapshot: (path: string) => ({
+      raw: structuredClone(mockReadRawConfig(path)),
+      restore: vi.fn(),
+    }),
     writeRawConfig: (...args: any[]) => mockWriteRawConfig(...args),
   };
 });
