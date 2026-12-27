@@ -1,4 +1,4 @@
-import { useMemo, useState, Fragment } from 'react';
+import { useState } from 'react';
 import { api, WalletInfo, WalletTransaction } from '../lib/api';
 import { formatDateTime } from '../lib/utils';
 import { useResource } from '../hooks/useResource';
@@ -99,10 +99,8 @@ export function Wallet() {
     }
   };
 
-  const filtered = useMemo(
-    () => (transactions ?? []).filter((tx) => filter === 'all' || getDirection(tx.type) === filter),
-    [transactions, filter],
-  );
+  const matches = (tx: WalletTransaction) => filter === 'all' || getDirection(tx.type) === filter;
+  const first = transactions?.find(matches);
 
   return (
     <div>
@@ -175,7 +173,7 @@ export function Wallet() {
 
       {txLoading ? (
         <SkeletonRows />
-      ) : filtered.length === 0 ? (
+      ) : !first ? (
         <div className="card" style={{ padding: 0 }}>
           <EmptyState
             title={!transactions?.length ? 'No transactions yet' : 'No matching transactions'}
@@ -188,45 +186,47 @@ export function Wallet() {
         </div>
       ) : (
         <List>
-          {filtered.map((tx) => {
+          {transactions?.map((tx) => {
             const dir = getDirection(tx.type);
             const counterparty = tx.from || tx.to || tx.jettonWallet || '—';
             const isExpanded = expandedTx === tx.hash;
             const sign = dir === 'in' ? '+' : dir === 'out' ? '−' : '';
             return (
-              <Fragment key={tx.hash}>
-                <ListRow
-                  className={`tx-${dir}`}
-                  leading={<DirIcon dir={dir} />}
-                  title={tx.type.replace(/_/g, ' ')}
-                  subtitle={`${truncate(counterparty)} · ${relativeTime(tx.secondsAgo)}`}
-                  trailing={
-                    <span className={`tx-amount tx-amount-${dir}`}>
-                      {tx.amount ? `${sign}${tx.amount}` : '—'}
-                    </span>
-                  }
-                  disclosure
-                  expanded={isExpanded}
-                  onClick={() => setExpandedTx(isExpanded ? null : tx.hash)}
-                />
-                {isExpanded && (
-                  <div className="ios-sublist tx-detail">
-                    <DetailRow label="Hash" value={truncate(tx.hash, 10, 10)} mono />
-                    {tx.from && <DetailRow label="From" value={truncate(tx.from, 10, 10)} mono />}
-                    {tx.to && <DetailRow label="To" value={truncate(tx.to, 10, 10)} mono />}
-                    {tx.comment && <DetailRow label="Comment" value={tx.comment} />}
-                    <DetailRow label="Date" value={formatDateTime(tx.date)} />
-                    <DetailRow
-                      label="Explorer"
-                      value={
-                        <a href={tx.explorer} target="_blank" rel="noopener noreferrer">
-                          View on TonViewer ↗
-                        </a>
-                      }
-                    />
-                  </div>
-                )}
-              </Fragment>
+              <div className="tx-filter-row" key={tx.hash} inert={!matches(tx)}>
+                <div className="tx-content">
+                  <ListRow
+                    className={`tx-${dir}${tx !== first ? ' tx-separated' : ''}`}
+                    leading={<DirIcon dir={dir} />}
+                    title={tx.type.replace(/_/g, ' ')}
+                    subtitle={`${truncate(counterparty)} · ${relativeTime(tx.secondsAgo)}`}
+                    trailing={
+                      <span className={`tx-amount tx-amount-${dir}`}>
+                        {tx.amount ? `${sign}${tx.amount}` : '—'}
+                      </span>
+                    }
+                    disclosure
+                    expanded={isExpanded}
+                    onClick={() => setExpandedTx(isExpanded ? null : tx.hash)}
+                  />
+                  {isExpanded && (
+                    <div className="ios-sublist tx-detail">
+                      <DetailRow label="Hash" value={truncate(tx.hash, 10, 10)} mono />
+                      {tx.from && <DetailRow label="From" value={truncate(tx.from, 10, 10)} mono />}
+                      {tx.to && <DetailRow label="To" value={truncate(tx.to, 10, 10)} mono />}
+                      {tx.comment && <DetailRow label="Comment" value={tx.comment} />}
+                      <DetailRow label="Date" value={formatDateTime(tx.date)} />
+                      <DetailRow
+                        label="Explorer"
+                        value={
+                          <a href={tx.explorer} target="_blank" rel="noopener noreferrer">
+                            View on TonViewer ↗
+                          </a>
+                        }
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
             );
           })}
         </List>

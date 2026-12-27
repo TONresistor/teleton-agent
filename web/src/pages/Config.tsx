@@ -403,7 +403,7 @@ export function Config() {
             />
           }
         >
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+          <div className="config-pair" style={{ gap: '12px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <label style={{ fontSize: '13px', color: 'var(--text-primary)' }}>
                 Top-K <InfoTip text="Max tools sent to the LLM per message. Higher = more coverage but more tokens. 20-30 is a good default." />

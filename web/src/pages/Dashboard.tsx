@@ -18,7 +18,6 @@ import { SkeletonRows } from '../components/Skeleton';
 import { Alert } from '../components/Alert';
 import { TokenActivity } from '../components/TokenActivity';
 import { GramIcon } from '../components/GramIcon';
-import './dashboard.css';
 
 const POLICIES = [
   { value: 'open', label: 'All' },
@@ -75,6 +74,7 @@ export function Dashboard() {
   const [live, setLive] = useState<StatusData | null>(null);
   const [selected, setSelected] = useState<ConversationChat | null>(null);
   const [showPolicy, setShowPolicy] = useState(false);
+  const [savingPolicy, setSavingPolicy] = useState('');
   const [showWallet, setShowWallet] = useState(false);
   const [provider, setProvider] = useState('');
   const wallet = useResource(() => api.getWallet().then(r => r.data), []);
@@ -146,10 +146,21 @@ export function Dashboard() {
             </div>
             {(['telegram.dm_policy', 'telegram.group_policy'] as const).map(key => {
               const label = key === 'telegram.dm_policy' ? 'Direct messages' : 'Group chats';
+              const saving = savingPolicy === key;
               return (
                 <div key={key} className="dash-property">
-                  <span>{label}</span>
-                  <Segmented ariaLabel={label} options={POLICIES} value={getLocal(key)} onChange={v => saveConfig(key, v)} />
+                  <span className="dash-policy-label">
+                    {label}
+                    {saving && <span className="inline-pending" role="status">Saving…</span>}
+                  </span>
+                  <Segmented ariaLabel={label} options={POLICIES} value={getLocal(key)}
+                    disabled={!!savingPolicy}
+                    onChange={async value => {
+                      if (value === getLocal(key)) return;
+                      setSavingPolicy(key);
+                      try { await saveConfig(key, value); }
+                      finally { setSavingPolicy(''); }
+                    }} />
                 </div>
               );
             })}

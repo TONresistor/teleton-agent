@@ -35,7 +35,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     <ConfirmContext.Provider value={confirm}>
       {children}
       {opts && (
-        <div className="modal-overlay" onClick={() => close(false)}>
+        <div className="modal-overlay confirm-overlay" onClick={() => close(false)}
+          onKeyDown={e => { if (e.key === 'Escape') close(false); }}>
           <div
             className="modal confirm-modal"
             onClick={(e) => e.stopPropagation()}
@@ -45,14 +46,14 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             {opts.title && <h3 className="confirm-title">{opts.title}</h3>}
             <p className="confirm-message">{opts.message}</p>
             <div className="confirm-actions">
-              <button type="button" className="btn-ghost" onClick={() => close(false)}>
+              <button type="button" className="btn-ghost" autoFocus={opts.destructive} onClick={() => close(false)}>
                 {opts.cancelLabel ?? 'Cancel'}
               </button>
               <button
                 type="button"
                 className={opts.destructive ? 'btn-destructive' : ''}
                 onClick={() => close(true)}
-                autoFocus
+                autoFocus={!opts.destructive}
               >
                 {opts.confirmLabel ?? 'Confirm'}
               </button>

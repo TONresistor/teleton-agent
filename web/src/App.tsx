@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router';
+import { createBrowserRouter, RouterProvider, Routes, Route, Navigate, useLocation } from 'react-router';
 import React, { useEffect, useState, Suspense } from 'react';
 import { Layout } from './components/Layout';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -22,23 +22,17 @@ const Conversations = React.lazy(() => import('./pages/Conversations').then(m =>
 const Wallet = React.lazy(() => import('./pages/Wallet').then(m => ({ default: m.Wallet })));
 const Gocoon = React.lazy(() => import('./pages/Gocoon').then(m => ({ default: m.Gocoon })));
 
-function App() {
-  // Setup route bypasses auth entirely
-  if (window.location.pathname.startsWith('/setup')) {
-    return (
-      <BrowserRouter>
-        <ErrorBoundary>
-          <Routes>
-            <Route path="/setup" element={<SetupLayout />}>
-              <Route index element={<Setup />} />
-            </Route>
-          </Routes>
-        </ErrorBoundary>
-      </BrowserRouter>
-    );
-  }
+const router = createBrowserRouter([
+  {
+    path: '/setup',
+    element: <ErrorBoundary><SetupLayout /></ErrorBoundary>,
+    children: [{ index: true, element: <Setup /> }],
+  },
+  { path: '*', element: <AuthenticatedApp /> },
+]);
 
-  return <AuthenticatedApp />;
+function App() {
+  return <RouterProvider router={router} />;
 }
 
 function AuthenticatedApp() {
@@ -129,11 +123,7 @@ function AuthenticatedApp() {
     );
   }
 
-  return (
-    <BrowserRouter>
-      <RoutedContent />
-    </BrowserRouter>
-  );
+  return <RoutedContent />;
 }
 
 // Keyed by pathname so a crashed page's error boundary clears on navigation

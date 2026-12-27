@@ -421,11 +421,12 @@ export const api = {
     );
   },
 
-  async updateBlocklist(config: { enabled: boolean; keywords: string[]; message: string }) {
+  async updateBlocklist(config: { enabled: boolean; keywords: string[]; message: string }, keepalive = false) {
     return fetchAPI<APIResponse<{ enabled: boolean; keywords: string[]; message: string }>>(
       "/hooks/blocklist",
       {
         method: "PUT",
+        keepalive,
         body: JSON.stringify(config),
       }
     );

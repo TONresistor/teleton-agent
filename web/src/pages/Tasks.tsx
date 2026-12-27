@@ -1,6 +1,6 @@
-import { useEffect, useState, useRef, Fragment } from 'react';
+import { useEffect, useLayoutEffect, useState, useRef, Fragment } from 'react';
 import { api, type TaskData, type RecurringTaskData } from '../lib/api';
-import { formatDate, formatDateTime, errMsg } from '../lib/utils';
+import { formatDate, formatDateTime, errMsg, prefersReducedMotion } from '../lib/utils';
 import { SearchBar } from '../components/SearchBar';
 import { PageTitle } from '../components/Layout';
 import { PillTabs } from '../components/PillTabs';
@@ -34,6 +34,23 @@ const STATUS_LABELS: Record<TaskStatus, string> = {
 };
 
 const STATUSES: TaskStatus[] = ['pending', 'in_progress', 'done', 'failed', 'cancelled'];
+
+function StatusLabel({ status }: { status: TaskStatus }) {
+  const label = useRef<HTMLSpanElement>(null);
+  const prior = useRef(status);
+  useLayoutEffect(() => {
+    if (prior.current === status) return;
+    prior.current = status;
+    if (prefersReducedMotion()) return;
+    const row = label.current?.closest('.task-row');
+    const animation = row?.animate?.([
+      { backgroundColor: `color-mix(in srgb, ${STATUS_COLORS[status]} 16%, transparent)` },
+      { backgroundColor: 'transparent' },
+    ], { duration: 280, easing: 'ease' });
+    return () => animation?.cancel();
+  }, [status]);
+  return <span ref={label} style={{ color: STATUS_COLORS[status], fontWeight: 600 }}>{STATUS_LABELS[status]}</span>;
+}
 
 function PriorityDots({ priority }: { priority: number }) {
   if (priority === 0) return null;
@@ -251,7 +268,7 @@ export function Tasks() {
 
       {/* Controls */}
       <div style={{ display: 'flex', gap: '10px', alignItems: 'center', marginBottom: '14px' }}>
-        <div style={{ flex: 1 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
           <SearchBar value={query} onChange={setQuery} placeholder="Search tasks…" />
         </div>
         {terminalStatuses.length > 0 && (
@@ -272,7 +289,7 @@ export function Tasks() {
         <RefreshButton onRefresh={() => Promise.all([reload(), recurring.reload()])} />
       </div>
 
-      {loading ? (
+      {loading && tasks === null ? (
         <SkeletonRows />
       ) : filteredTasks.length === 0 ? (
         <div className="card" style={{ padding: 0 }}>
@@ -298,7 +315,7 @@ export function Tasks() {
                   title={truncate(task.description, 120)}
                   subtitle={
                     <span>
-                      <span style={{ color: STATUS_COLORS[task.status], fontWeight: 600 }}>{STATUS_LABELS[task.status]}</span>
+                      <StatusLabel status={task.status} />
                       {' · '}
                       {task.scheduledFor ? `scheduled ${formatDate(task.scheduledFor)}` : `created ${formatDate(task.createdAt)}`}
                       {task.reason ? ` · ${truncate(task.reason, 60)}` : ''}

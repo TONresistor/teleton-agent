@@ -5,6 +5,7 @@ import { PageTitle } from '../components/Layout';
 import { SearchBar } from '../components/SearchBar';
 import { EmptyState } from '../components/EmptyState';
 import { toast } from '../lib/toast';
+import { prefersReducedMotion } from '../lib/utils';
 
 type LevelFilter = 'all' | 'info' | 'warn' | 'error';
 
@@ -38,10 +39,12 @@ export function Logs() {
     return true;
   });
 
+  const jumpToLatest = () => bottomRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+
   // Only snap to the bottom when the user is already there — never yank them
   // back up while they're reading scrolled-up history.
   useEffect(() => {
-    if (autoscroll && atBottom) bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (autoscroll && atBottom) jumpToLatest();
   }, [filtered.length, autoscroll, atBottom]);
 
   const onScroll = () => {
@@ -85,7 +88,7 @@ export function Logs() {
         <div className="logs-autoscroll">
           <span>Auto-scroll</span>
           <label className="toggle">
-            <input type="checkbox" checked={autoscroll} onChange={(e) => setAutoscroll(e.target.checked)} />
+            <input type="checkbox" aria-label="Auto-scroll" checked={autoscroll} onChange={(e) => setAutoscroll(e.target.checked)} />
             <span className="toggle-track" />
             <span className="toggle-thumb" />
           </label>
@@ -99,7 +102,7 @@ export function Logs() {
           <span className={`status-dot ${connected ? 'connected' : 'disconnected'}`} />
           {connected ? 'Connected' : 'Disconnected'}
           {!atBottom && filtered.length > 0 && (
-            <button className="logs-jump" onClick={() => { setAtBottom(true); bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }}>
+            <button className="logs-jump" onClick={() => { setAtBottom(true); jumpToLatest(); }}>
               Jump to latest ↓
             </button>
           )}

@@ -79,7 +79,7 @@ export function TokenActivity({ usage }: { usage: StatusData['tokenUsage'] }) {
       </div>
       <div className="dash-chart" role="group" aria-label="Token activity">
         {weekly && <div className="dash-weekdays">{WEEKDAYS.map(day => <span key={day}>{day}</span>)}</div>}
-        <div className={weekly ? 'dash-squares' : 'dash-bars'}>
+        <div className={weekly ? 'dash-squares' : 'dash-bars'} data-ready={!!buckets}>
           {cells.map(({ tokens }, i) => (
             <button key={i} disabled={!buckets} aria-label={describe(i)} aria-pressed={pinned === i}
               className={'level-' + level(tokens / max)}

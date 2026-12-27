@@ -39,6 +39,9 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: () => void 
 
 // ── BlocklistCard ──────────────────────────────────────────────────────────
 
+// Serialize edits across quick departures and returns to Hooks.
+let blocklistWrite = Promise.resolve();
+
 function BlocklistCard({ initialData, onError }: { initialData: BlocklistData; onError: (msg: string | null) => void }) {
   const [enabled, setEnabled] = useState(initialData.enabled);
   const [keywords, setKeywords] = useState<string[]>(initialData.keywords);
@@ -47,21 +50,35 @@ function BlocklistCard({ initialData, onError }: { initialData: BlocklistData; o
 
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ref = useRef<BlocklistData>(initialData);
-  ref.current = { enabled, keywords, message };
-
-  useEffect(() => () => { if (saveTimer.current) clearTimeout(saveTimer.current); }, []);
-
-  const save = useCallback((config: BlocklistData) => {
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
+  const flush = useCallback((leaving = false) => {
+    if (saveTimer.current === null) return;
+    clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    const config = ref.current;
+    blocklistWrite = blocklistWrite.then(async () => {
       try {
-        await api.updateBlocklist(config);
+        await api.updateBlocklist(config, leaving);
       } catch (err) {
         onError(errMsg(err));
         toast.error(errMsg(err));
       }
-    }, 400);
+    });
   }, [onError]);
+
+  useEffect(() => {
+    const leave = () => flush(true);
+    window.addEventListener('pagehide', leave);
+    return () => {
+      window.removeEventListener('pagehide', leave);
+      leave();
+    };
+  }, [flush]);
+
+  const save = (config: BlocklistData) => {
+    ref.current = config;
+    if (saveTimer.current !== null) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(flush, 400);
+  };
 
   const toggle = () => {
     const next = !enabled;
@@ -299,7 +316,7 @@ function TriggersCard({ initialTriggers, onError }: { initialTriggers: TriggerEn
 export function Hooks() {
   const { data, loading, error, setError } = useResource<HooksData>(
     async () => {
-      const [blockRes, trigRes] = await Promise.all([api.getBlocklist(), api.getTriggers()]);
+      const [blockRes, trigRes] = await Promise.all([blocklistWrite.then(() => api.getBlocklist()), api.getTriggers()]);
       return { blocklist: blockRes.data, triggers: trigRes.data };
     },
     [],

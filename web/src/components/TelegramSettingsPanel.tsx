@@ -101,7 +101,7 @@ export function TelegramSettingsPanel({
         )}
 
         {/* ── Policies (2-column grid, immediate-save) ──────── */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+        <div className="config-pair" style={{ gap: '16px' }}>
           <div className="form-group" style={{ marginBottom: 0 }}>
             <label>
               <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>

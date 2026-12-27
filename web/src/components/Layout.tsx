@@ -1,13 +1,13 @@
 import { WalletIcon } from './WalletIcon';
 import { Link, matchPath, Outlet, useLocation } from 'react-router';
 import { SHOW_GOCOON } from './ProviderControl';
-import { Shell } from './Shell';
 import { AgentControl } from './AgentControl';
 import { ModeSwitch } from './ModeSwitch';
 import { ThemeToggle } from './ThemeToggle';
 import { logout } from '../lib/api';
-import { CSSProperties, ReactNode, useState } from 'react';
+import { ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { DashboardDialog } from './DashboardDialog';
+import '../pages/dashboard.css';
 
 // ── Inline SVG icons (Lucide-style, 18×18, strokeWidth 1.5) ──────────────────
 
@@ -127,50 +127,6 @@ function IconConfig() {
   );
 }
 
-// ── Nav link item ─────────────────────────────────────────────────────────────
-
-const navLinkBase: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: '8px',
-  padding: '4px 10px',
-  color: 'var(--text-secondary)',
-  textDecoration: 'none',
-  fontSize: '13px',
-  fontWeight: 500,
-  transition: 'background 0.18s ease, color 0.18s ease',
-  cursor: 'pointer',
-};
-
-const navLinkActive: CSSProperties = {
-  ...navLinkBase,
-  color: 'var(--text-primary)',
-  background: 'var(--border-glass)',
-};
-
-const navLinkHoverClass = 'nav-link-hover';
-
-interface NavItemProps {
-  to: string;
-  active: boolean;
-  icon: ReactNode;
-  iconColor: string;
-  label: string;
-}
-
-function NavItem({ to, active, icon, iconColor, label }: NavItemProps) {
-  return (
-    <Link
-      to={to}
-      className={`${navLinkHoverClass}${active ? ' active' : ''}`}
-      style={active ? navLinkActive : navLinkBase}
-    >
-      <NavIcon icon={icon} iconColor={iconColor} />
-      {label}
-    </Link>
-  );
-}
-
 function NavIcon({ icon, iconColor }: { icon: ReactNode; iconColor?: string }) {
   return (
     <span className="nav-icon" aria-hidden="true" style={{ backgroundColor: iconColor }}>
@@ -183,7 +139,7 @@ function NavIcon({ icon, iconColor }: { icon: ReactNode; iconColor?: string }) {
 
 const visibleRoute = (to: string) => SHOW_GOCOON || to !== '/gocoon';
 
-const navItems: Omit<NavItemProps, 'active'>[] = [
+const navItems = [
   { to: '/',          icon: <IconDashboard />, iconColor: '#249cf0', label: 'Dashboard' },
   { to: '/tools',     icon: <IconTools />,     iconColor: '#f77b42', label: 'Tools' },
   { to: '/plugins',   icon: <IconPlugins />,   iconColor: '#8054f5', label: 'Plugins' },
@@ -212,68 +168,49 @@ export function PageTitle({ children }: { children: ReactNode }) {
   );
 }
 
-function DashboardNav() {
-  const location = useLocation();
-  const p = location.pathname;
-
-  const handleLogout = async () => {
-    await logout();
-    window.location.href = '/';
-  };
-
-  return (
-    <>
-      {/* Hover styles injected once */}
-      <style>{`
-        .nav-link-hover:hover:not(.active) {
-          color: var(--text-primary) !important;
-          background: var(--bg-glass-hover) !important;
-        }
-      `}</style>
-
-      <nav style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-        {navItems.filter(item => visibleRoute(item.to)).map(({ to, icon, iconColor, label }) => (
-          <NavItem key={to} to={to} active={p === to} icon={icon} iconColor={iconColor} label={label} />
-        ))}
-      </nav>
-
-      <div style={{ marginTop: 'auto', paddingTop: '10px' }}>
-        <ModeSwitch />
-        <div style={{ margin: '6px 0', padding: '0 4px' }}>
-          <AgentControl />
-        </div>
-
-        <div style={{ padding: '0 4px 4px' }}>
-          <button
-            onClick={handleLogout}
-            style={{ width: '100%', opacity: 0.7, fontSize: '13px' }}
-          >
-            Logout
-          </button>
-        </div>
-      </div>
-    </>
-  );
-}
-
 const dashboardGroups = [
   ['/', '/conversations', '/tasks', '/wallet'],
   ['/soul', '/memory', '/workspace', '/tools', '/plugins', '/mcp', '/hooks', '/gocoon'],
   ['/logs', '/config'],
 ];
 
-function DashboardSidebar() {
+function DashboardSidebar({ pathname }: { pathname: string }) {
+  const nav = useRef<HTMLElement>(null);
+  const indicator = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const menu = nav.current!;
+    const marker = indicator.current!;
+    const active = menu.querySelector<HTMLElement>('[aria-current="page"]');
+    marker.hidden = !active;
+    if (!active) return;
+    const position = () => {
+      const { offsetLeft: x, offsetTop: y, offsetWidth: width, offsetHeight: height } = active;
+      marker.style.transform = `translate(${x}px, ${y}px)`;
+      marker.style.width = `${width}px`;
+      marker.style.height = `${height}px`;
+      if (x < menu.scrollLeft) menu.scrollLeft = x;
+      else if (x + width > menu.scrollLeft + menu.clientWidth) menu.scrollLeft = x + width - menu.clientWidth;
+    };
+    position();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(position);
+    observer.observe(menu);
+    observer.observe(active);
+    return () => observer.disconnect();
+  }, [pathname]);
+
   const [loggingOut, setLoggingOut] = useState(false);
   return (
     <aside className="dash-sidebar">
       <img className="dash-logo" src="/logo_dark.png" alt="Teleton agent" />
-      <nav aria-label="Teleton">
+      <nav className="dashboard-shell dash-nav" ref={nav} aria-label="Teleton">
+        <span ref={indicator} className="dash-nav-marker" aria-hidden="true" />
         {dashboardGroups.map(group => (
           <div key={group[0]} className="dash-nav-group">
             {group.filter(visibleRoute).map(to => {
               const { icon, iconColor, label } = navItems.find(item => item.to === to)!;
               return (
-                <Link key={to} to={to} className="dash-nav-item" aria-current={to === '/' ? 'page' : undefined}>
+                <Link key={to} to={to} className="dash-nav-item" aria-current={matchPath(to, pathname) ? 'page' : undefined}>
                   <NavIcon icon={icon} iconColor={iconColor} />
                   {label}
                 </Link>
@@ -282,34 +219,39 @@ function DashboardSidebar() {
           </div>
         ))}
       </nav>
-      <div className="dash-foot">
-        <button className="dash-logout" onClick={() => setLoggingOut(true)}>
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="m16 17 5-5-5-5M21 12H9M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-          </svg>
-          Log out
-        </button>
-        <ThemeToggle compact />
-      </div>
-      {loggingOut && (
-        <DashboardDialog title="Log out of Teleton?" onClose={() => setLoggingOut(false)} confirmLabel="Log out"
-          onConfirm={async () => { await logout(); window.location.href = '/'; }}>
-          Logging out will not stop the agent.
-        </DashboardDialog>
+      {pathname !== '/' && (
+        <div className="dash-quick">
+          <ModeSwitch />
+          <AgentControl />
+        </div>
       )}
+      <div className="dashboard-shell dash-bottom">
+        <div className="dash-foot">
+          <button className="dash-logout" onClick={() => setLoggingOut(true)}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m16 17 5-5-5-5M21 12H9M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            </svg>
+            Log out
+          </button>
+          <ThemeToggle compact />
+        </div>
+        {loggingOut && (
+          <DashboardDialog title="Log out of Teleton?" onClose={() => setLoggingOut(false)} confirmLabel="Log out"
+            onConfirm={async () => { await logout(); window.location.href = '/'; }}>
+            Logging out will not stop the agent.
+          </DashboardDialog>
+        )}
+      </div>
     </aside>
   );
 }
 
 export function Layout() {
   const { pathname } = useLocation();
-  if (pathname === '/') {
-    return (
-      <div className="dashboard-shell">
-        <DashboardSidebar />
-        <main className="dash-main"><Outlet /></main>
-      </div>
-    );
-  }
-  return <Shell sidebar={<DashboardNav />} topRight={<ThemeToggle />} />;
+  return (
+    <div className="app-layout">
+      <DashboardSidebar pathname={pathname} />
+      <main className={pathname === '/' ? 'dashboard-shell dash-main' : 'main'}><Outlet /></main>
+    </div>
+  );
 }

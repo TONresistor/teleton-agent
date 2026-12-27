@@ -1,3 +1,7 @@
+export function prefersReducedMotion(): boolean {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+}
+
 /** Extract a human message from an unknown thrown value. */
 export function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);

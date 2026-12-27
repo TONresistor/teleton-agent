@@ -46,6 +46,7 @@ export function ListRow({
     <div
       className={`ios-row${tappable ? ' tappable' : ''}${expanded ? ' expanded' : ''}${insetSeparator ? ' inset-sep' : ''}${className ? ` ${className}` : ''}`}
       onClick={onClick}
+      aria-expanded={disclosure ? expanded : undefined}
       {...(tappable
         ? {
             role: 'button',
@@ -67,7 +68,9 @@ export function ListRow({
       {(trailing || disclosure) && (
         <div
           className="ios-row-trail"
-          onClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            if ((e.target as Element).closest('button, a, input, label, select, textarea')) e.stopPropagation();
+          }}
           onKeyDown={(e) => e.stopPropagation()}
         >
           {trailing}

@@ -96,7 +96,7 @@ export function EditableField({
   ) : null;
 
   const labelRow = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4 }}>
       <span>{label}</span>
       {description && <InfoTip text={description} />}
       {badgeEl}
@@ -184,8 +184,8 @@ export function EditableField({
 
   if (inline) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 36 }}>
-        <div style={{ flex: '0 0 auto', minWidth: 120 }}>{labelRow}</div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, minHeight: 36 }}>
+        <div style={{ flex: '0 0 auto', minWidth: 120, maxWidth: '100%' }}>{labelRow}</div>
         <div style={{ flex: 1, display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
           {inputEl}
           {type !== 'number' && actionButtons}

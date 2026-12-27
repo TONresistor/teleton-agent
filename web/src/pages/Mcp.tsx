@@ -210,29 +210,31 @@ export function Mcp() {
                   expanded={isOpen}
                   onClick={() => toggleExpand(s.name)}
                 />
-                {isOpen && (
-                  <div className="ios-sublist mcp-detail">
-                    <div className={`mcp-status ${s.connected ? 'on' : 'off'}`}>
-                      <span className="mcp-dot" />
-                      {s.connected ? 'Connected' : 'Disconnected'}
-                    </div>
-                    {s.envKeys.length > 0 && (
-                      <div className="mcp-chips">
-                        {s.envKeys.map((k) => <span key={k} className="chip chip-mono">{k}=••••</span>)}
+                <div className="mcp-fold" inert={!isOpen}>
+                  <div>
+                    <div className="ios-sublist mcp-detail">
+                      <div className={`mcp-status ${s.connected ? 'on' : 'off'}`}>
+                        <span className="mcp-dot" />
+                        {s.connected ? 'Connected' : 'Disconnected'}
                       </div>
-                    )}
-                    {s.tools.length > 0 && (
-                      <div className="mcp-chips">
-                        {s.tools.map((t) => <span key={t} className="chip chip-mono">{t}</span>)}
+                      {s.envKeys.length > 0 && (
+                        <div className="mcp-chips">
+                          {s.envKeys.map((k) => <span key={k} className="chip chip-mono">{k}=••••</span>)}
+                        </div>
+                      )}
+                      {s.tools.length > 0 && (
+                        <div className="mcp-chips">
+                          {s.tools.map((t) => <span key={t} className="chip chip-mono">{t}</span>)}
+                        </div>
+                      )}
+                      <div className="mcp-detail-actions">
+                        <button className="btn-danger btn-sm" onClick={() => handleRemove(s.name)} disabled={removing === s.name}>
+                          {removing === s.name ? 'Removing…' : 'Remove'}
+                        </button>
                       </div>
-                    )}
-                    <div className="mcp-detail-actions">
-                      <button className="btn-danger btn-sm" onClick={() => handleRemove(s.name)} disabled={removing === s.name}>
-                        {removing === s.name ? 'Removing…' : 'Remove'}
-                      </button>
                     </div>
                   </div>
-                )}
+                </div>
               </Fragment>
             );
           })}

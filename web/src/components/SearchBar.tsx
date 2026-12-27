@@ -2,10 +2,11 @@ interface SearchBarProps {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  searching?: boolean;
 }
 
 /** Full-width iOS-style search field with leading magnifier and clear button. */
-export function SearchBar({ value, onChange, placeholder = 'Search' }: SearchBarProps) {
+export function SearchBar({ value, onChange, placeholder = 'Search', searching }: SearchBarProps) {
   return (
     <div className="ios-search">
       <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -19,6 +20,7 @@ export function SearchBar({ value, onChange, placeholder = 'Search' }: SearchBar
         placeholder={placeholder}
         aria-label={placeholder}
       />
+      {searching && <span className="inline-pending" role="status">Searching…</span>}
       {value && (
         <button type="button" className="ios-search-clear" aria-label="Clear search" onClick={() => onChange('')}>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">

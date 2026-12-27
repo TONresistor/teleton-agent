@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useBlocker } from 'react-router';
 import { api } from '../lib/api';
 import { errMsg } from '../lib/utils';
 import { toast } from '../lib/toast';
@@ -7,6 +8,7 @@ import { PageTitle } from '../components/Layout';
 import { Segmented } from '../components/Segmented';
 
 const SOUL_FILES = ['SOUL.md', 'SECURITY.md', 'STRATEGY.md', 'MEMORY.md', 'HEARTBEAT.md'] as const;
+const DISCARD = { message: 'You have unsaved changes. Discard them?', confirmLabel: 'Discard', destructive: true };
 
 export function Soul() {
   const confirm = useConfirm();
@@ -18,6 +20,20 @@ export function Soul() {
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const dirty = content !== savedContent;
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    dirty && currentLocation.pathname !== nextLocation.pathname
+  );
+
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    let active = true;
+    void confirm(DISCARD).then(discard => {
+      if (!active) return;
+      if (discard) blocker.proceed();
+      else blocker.reset();
+    });
+    return () => { active = false; };
+  }, [blocker, confirm]);
 
   // Editor stats — token count is an estimate (~4 chars/token, no client tokenizer).
   const chars = content.length;
@@ -66,7 +82,7 @@ export function Soul() {
   // Confirm before switching tabs with unsaved changes
   const handleTabSwitch = async (file: string) => {
     if (file === activeTab) return;
-    if (dirty && !(await confirm({ message: 'You have unsaved changes. Discard them?', confirmLabel: 'Discard', destructive: true }))) return;
+    if (dirty && !(await confirm(DISCARD))) return;
     setActiveTab(file);
   };
 

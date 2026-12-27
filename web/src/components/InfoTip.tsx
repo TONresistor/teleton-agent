@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useId, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useId, useCallback } from 'react';
 
 interface InfoTipProps {
   text: string;
@@ -10,6 +10,7 @@ const HIDE_GRACE_MS = 75;
 export function InfoTip({ text }: InfoTipProps) {
   const [visible, setVisible] = useState(false);
   const tooltipId = useId();
+  const tip = useRef<HTMLSpanElement>(null);
   const graceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const show = useCallback(() => {
@@ -20,6 +21,25 @@ export function InfoTip({ text }: InfoTipProps) {
   const hide = useCallback(() => {
     graceTimer.current = setTimeout(() => setVisible(false), HIDE_GRACE_MS);
   }, []);
+
+  useLayoutEffect(() => {
+    const popup = tip.current;
+    const anchor = popup?.parentElement;
+    if (!visible || !popup || !anchor) return;
+    const fit = () => {
+      const bounds = anchor.closest('.config-card')?.getBoundingClientRect();
+      const left = Math.max(0, bounds?.left ?? 0) + 8;
+      const right = Math.min(window.innerWidth, bounds?.right ?? window.innerWidth) - 8;
+      popup.style.maxWidth = `${Math.min(250, right - left)}px`;
+      const rect = anchor.getBoundingClientRect();
+      const x = rect.left + (rect.width - popup.offsetWidth) / 2;
+      const shift = Math.max(left, Math.min(x, right - popup.offsetWidth)) - x;
+      popup.style.setProperty('--tip-shift', `${shift}px`);
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [visible]);
 
   // Escape key dismissal (WCAG 1.4.13)
   useEffect(() => {
@@ -71,14 +91,16 @@ export function InfoTip({ text }: InfoTipProps) {
 
       {/* Tooltip */}
       <span
+        ref={tip}
         id={tooltipId}
         role="tooltip"
+        aria-hidden={!visible}
         onMouseEnter={show}
         onMouseLeave={hide}
         style={{
           position: 'absolute',
           bottom: 'calc(100% + 8px)',
-          left: '50%',
+          left: 'calc(50% + var(--tip-shift, 0px))',
           transform: visible ? 'translateX(-50%) translateY(0)' : 'translateX(-50%) translateY(4px)',
           width: 'max-content',
           maxWidth: '250px',
@@ -107,7 +129,7 @@ export function InfoTip({ text }: InfoTipProps) {
           style={{
             position: 'absolute',
             bottom: '-4px',
-            left: '50%',
+            left: 'calc(50% - var(--tip-shift, 0px))',
             transform: 'translateX(-50%) rotate(45deg)',
             width: '8px',
             height: '8px',
