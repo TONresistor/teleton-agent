@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add strict SELECT-only plugin storage reads that preserve expired rows and support one consistent multi-key snapshot.
+
 ## [0.12.2] - 2026-12-20
 
 - Switch AI providers from the redesigned dashboard without restarting the agent.

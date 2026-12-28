@@ -44,6 +44,105 @@ describe("StorageSDK", () => {
     expect(storage.has("function")).toBe(false);
   });
 
+  // ---------- Strict read-only access ----------
+  describe("getReadOnly", () => {
+    it("returns found and missing snapshots without invoking cleanup", () => {
+      storage.set("present", { safe: true });
+      const random = vi.spyOn(Math, "random");
+      random.mockClear();
+
+      expect(storage.getReadOnly<{ safe: boolean }>("present")).toEqual({
+        status: "FOUND",
+        value: { safe: true },
+        expiresAt: null,
+      });
+      expect(storage.getReadOnly("missing")).toEqual({
+        status: "MISSING",
+        value: undefined,
+        expiresAt: null,
+      });
+      expect(random).not.toHaveBeenCalled();
+    });
+
+    it("reports expired rows without deleting them or running cleanup", () => {
+      const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+      storage.set("expired", { retained: true }, { ttl: 10 });
+      clock.mockReturnValue(1010);
+      const random = vi.spyOn(Math, "random");
+      random.mockClear();
+
+      // SQLite query_only makes any accidental DELETE/UPDATE/INSERT fail.
+      db.pragma("query_only = ON");
+      expect(storage.getReadOnly("expired")).toEqual({
+        status: "EXPIRED",
+        value: undefined,
+        expiresAt: 1010,
+      });
+      expect(random).not.toHaveBeenCalled();
+
+      const row = db.prepare("SELECT value, expires_at FROM _kv WHERE key = ?").get("expired") as
+        | { value: string; expires_at: number }
+        | undefined;
+      expect(row).toEqual({ value: JSON.stringify({ retained: true }), expires_at: 1010 });
+    });
+
+    it("reads multiple keys from one SELECT-only snapshot and preserves expired rows", () => {
+      const clock = vi.spyOn(Date, "now").mockReturnValue(2000);
+      storage.set("alive", 1);
+      storage.set("expired", 2, { ttl: 10 });
+      clock.mockReturnValue(2010);
+      const random = vi.spyOn(Math, "random");
+      random.mockClear();
+      db.pragma("query_only = ON");
+
+      const snapshot = storage.getReadOnlyMany(["alive", "expired", "missing", "alive"]);
+      expect(snapshot).toEqual({
+        alive: { status: "FOUND", value: 1, expiresAt: null },
+        expired: { status: "EXPIRED", value: undefined, expiresAt: 2010 },
+        missing: { status: "MISSING", value: undefined, expiresAt: null },
+      });
+      expect(Object.isFrozen(snapshot)).toBe(true);
+      expect(random).not.toHaveBeenCalled();
+      expect(
+        db.prepare("SELECT key FROM _kv WHERE key = ?").get("expired"),
+      ).toBeDefined();
+    });
+
+    it("safely represents special object keys without changing the snapshot prototype", () => {
+      storage.set("__proto__", "ordinary-value");
+      const snapshot = storage.getReadOnlyMany(["__proto__"]);
+      expect(Object.getPrototypeOf(snapshot)).toBeNull();
+      expect(Object.hasOwn(snapshot, "__proto__")).toBe(true);
+      expect(snapshot["__proto__"]).toEqual({ status: "FOUND", value: "ordinary-value", expiresAt: null });
+    });
+
+    it("freezes result envelopes and the multi-key map without deep-freezing JSON payloads", () => {
+      storage.set("payload", { nested: { retained: true } });
+
+      const single = storage.getReadOnly<{ nested: { retained: boolean } }>("payload");
+      const many = storage.getReadOnlyMany(["payload"]);
+
+      expect(Object.isFrozen(single)).toBe(true);
+      expect(Object.isFrozen(many)).toBe(true);
+      expect(Object.isFrozen(many.payload)).toBe(true);
+      expect(Object.isFrozen(many.payload.value)).toBe(false);
+      expect((many.payload.value as { nested: { retained: boolean } }).nested.retained).toBe(true);
+    });
+
+    it("rejects malformed read-only key lists", () => {
+      expect(() => storage.getReadOnlyMany(["ok", 1] as unknown as string[])).toThrow(PluginSDKError);
+    });
+
+    it("preserves the existing JSON parse fallback for malformed stored values", () => {
+      db.prepare("INSERT INTO _kv (key, value, expires_at) VALUES (?, ?, NULL)").run("raw", "not-json");
+      expect(storage.getReadOnly<string>("raw")).toEqual({
+        status: "FOUND",
+        value: "not-json",
+        expiresAt: null,
+      });
+    });
+  });
+
   // ---------- Basic CRUD ----------
 
   describe("basic CRUD", () => {

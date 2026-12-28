@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add `getReadOnly()` and `getReadOnlyMany()` with explicit FOUND/MISSING/EXPIRED results and expiry metadata; these reads never run lazy cleanup or delete expired rows.
+
 ## [2.1.1] - 2026-11-08
 
 ### Added
