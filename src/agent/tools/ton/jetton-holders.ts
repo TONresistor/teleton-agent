@@ -77,7 +77,10 @@ export const jettonHoldersExecutor: ToolExecutor<JettonHoldersParams> = async (
       const infoResponse = await tonapiFetch(`/jettons/${jetton_address}`);
       if (infoResponse.ok) {
         const infoData = await infoResponse.json();
-        decimals = parseInt(infoData.metadata?.decimals || "9");
+        const parsedDecimals = Number.parseInt(infoData.metadata?.decimals || "9", 10);
+        if (Number.isSafeInteger(parsedDecimals) && parsedDecimals >= 0) {
+          decimals = parsedDecimals;
+        }
         symbol = infoData.metadata?.symbol || symbol;
       }
     } catch {
